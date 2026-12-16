@@ -61,7 +61,8 @@ export function HeroSlide({
           priority={index === 0}
           sizes="(min-width: 640px) 90vw, 100vw"
           style={{ objectPosition: slide.focus }}
-          className="object-cover"
+          draggable={false}
+          className="pointer-events-none object-cover"
         />
         {/* Soft light wash on the left keeps the copy readable, strongest on small screens. */}
         <span className="absolute inset-0 bg-[linear-gradient(90deg,rgba(250,248,245,.92),rgba(250,248,245,.55)_45%,transparent_70%)] sm:bg-[linear-gradient(90deg,rgba(250,248,245,.7),transparent_55%)]" />
@@ -107,7 +108,8 @@ export function HeroSlide({
           fill
           priority={index === 0}
           sizes="(min-width: 640px) 90vw, 100vw"
-          className="object-cover"
+          draggable={false}
+          className="pointer-events-none object-cover"
         />
       </div>
     );

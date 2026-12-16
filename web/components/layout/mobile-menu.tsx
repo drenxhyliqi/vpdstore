@@ -28,7 +28,7 @@ export function MobileMenu() {
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger
         aria-label="Hap menunë"
-        className="grid size-11 cursor-pointer place-items-center rounded-full text-ink transition-colors hover:bg-black/5 md:hidden"
+        className="-mr-3 grid size-11 cursor-pointer place-items-center rounded-full text-ink transition-colors active:bg-black/5 md:hidden" /* icon lines up with the logo inset; tap area stays 44px */
       >
         <Menu className="size-5" aria-hidden />
       </SheetTrigger>

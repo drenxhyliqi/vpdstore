@@ -68,7 +68,7 @@ export function HeroCarousel() {
       <div className="group relative overflow-hidden rounded-xl bg-white shadow-[0_18px_40px_-28px_rgba(20,20,20,.35)]">
         <div
           ref={track}
-          className="flex aspect-[40/21] snap-x md:aspect-[80/21] snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="flex aspect-[40/21] snap-x md:aspect-[80/21] snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain touch-pan-x touch-pan-y select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {heroSlides.map((slide, i) => (
             <HeroSlide key={slide.id} slide={slide} index={i} total={total} />

@@ -12,7 +12,7 @@ import { SearchForm } from "./search-form";
 
 export function SiteHeader() {
   return (
-    <header className="sticky top-0 z-40 px-3 pt-[3svh] pb-3 sm:px-[5%] sm:pt-3">
+    <header className="sticky top-0 z-40 px-3 pt-[2svh] pb-3 sm:px-[5%]">
       <div className="rounded-xl bg-white shadow-[0_18px_40px_-28px_rgba(20,20,20,.35),inset_0_0_0_1px_rgba(26,26,26,.06)]">
         {/* Same 1fr | auto | 1fr grid as the links row, so the search bar and the links share the page centre. */}
         <div className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2.5 p-2.5 md:grid-cols-[1fr_auto_1fr] md:gap-x-6 md:px-4 md:py-3">
