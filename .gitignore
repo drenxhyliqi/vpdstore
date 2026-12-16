@@ -1,0 +1,11 @@
+.DS_Store
+.env
+.env*.local
+!.env.example
+api/.venv/
+__pycache__/
+.pytest_cache/
+
+# Design screenshots and original photos used only as local references (not part of the site)
+/*.png
+/products/
