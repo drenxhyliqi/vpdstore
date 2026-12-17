@@ -1,0 +1,81 @@
+"""POST /orders (docs/api-contract.md v1.7, "Commerce"). The transaction lives in
+`app.services.orders.create_order`; this router validates, rate-limits and handles the honeypot.
+
+Order of checks: body + `Idempotency-Key` validation (422, FastAPI, before any of this runs) ->
+rate limit (429, honeypot hits count) -> city in `delivery_cities` (422) -> honeypot (fake 201)
+-> the order transaction. A 422/429/409/honeypot stores no key, so the key can be reused.
+"""
+
+import logging
+import secrets
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, Request
+from fastapi.exceptions import RequestValidationError
+from sqlalchemy.orm import Session
+
+from app.core.db import get_db
+from app.core.errors import ApiError
+from app.core.ratelimit import SlidingWindowLimiter, client_ip, get_order_limiter, ip_hash
+from app.schemas.order import UUID_V4_PATTERN, OrderCreated, OrderIn, parse_idempotency_key
+from app.services.catalog import get_now, get_public_settings
+from app.services.orders import NewOrder, create_order, request_hash
+from app.services.pricing import quote
+
+log = logging.getLogger(__name__)
+
+router = APIRouter(tags=["commerce"])
+
+RATE_LIMITED_DETAIL = "Shumë tentime. Provoni përsëri pas një minute."
+
+ERRORS = {
+    409: {"description": "`out_of_stock` (`extra.product_ids`) or `idempotency_conflict`"},
+    429: {"description": "`rate_limited`, with `Retry-After`"},
+}
+
+
+def fake_order_number(now: datetime) -> str:
+    """Honeypot: looks like a real number, never taken from the order sequence."""
+    return f"VPD-{now.year:04d}-{secrets.randbelow(1_000_000):06d}"
+
+
+@router.post("/orders", status_code=201, response_model=OrderCreated, responses=ERRORS)
+def place_order(
+    body: OrderIn,
+    request: Request,
+    idempotency_key: Annotated[
+        str, Header(alias="Idempotency-Key", pattern=UUID_V4_PATTERN, max_length=36)
+    ],
+    db: Annotated[Session, Depends(get_db)],
+    now: Annotated[datetime, Depends(get_now)],
+    limiter: Annotated[SlidingWindowLimiter, Depends(get_order_limiter)],
+) -> OrderCreated:
+    ip = client_ip(request)
+    hashed_ip = ip_hash(ip)
+    limit = limiter.hit(ip)
+    if not limit.allowed:
+        raise ApiError(429, "rate_limited", RATE_LIMITED_DETAIL, retry_after=limit.retry_after)
+
+    settings = get_public_settings(db)
+    if body.city not in settings.delivery_cities:
+        raise RequestValidationError(
+            [{
+                "type": "value_error", "loc": ("body", "city"),
+                "msg": "Value error, Qyteti nuk është në listën e dërgesave.", "input": body.city,
+            }]
+        )  # fmt: skip
+
+    if body.is_honeypot:
+        total = quote(db, body.pairs(), now, settings, with_images=False).pricing.total_cents
+        log.info("Honeypot order ignored (ip_hash=%s)", hashed_ip)
+        return OrderCreated(order_number=fake_order_number(now), total_cents=total)
+
+    new = NewOrder(
+        data=body,
+        idempotency_key=parse_idempotency_key(idempotency_key),
+        request_hash=request_hash(body),
+        ip_hash=hashed_ip,
+    )
+    created, _is_new = create_order(db, new, settings, now)
+    return created

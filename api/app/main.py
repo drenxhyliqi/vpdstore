@@ -5,6 +5,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import register_error_handlers
 from app.routers.public import health
 from app.routers.public import categories, home, products, search, settings as settings_router
+from app.routers.public import cart, orders
 
 API_PREFIX = "/api/v1"
 # docs/api-contract.md v1.6, "CORS". Nothing else.
@@ -38,6 +39,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(home.router, prefix=API_PREFIX)
     app.include_router(search.router, prefix=API_PREFIX)
     app.include_router(settings_router.router, prefix=API_PREFIX)
+    app.include_router(cart.router, prefix=API_PREFIX)
+    app.include_router(orders.router, prefix=API_PREFIX)
     return app
 
 

@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_JWT_SECRET = "change-me"
@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     # "https://www.example.com,https://example.com". Never add Vercel preview URLs in production.
     web_origin: str = "http://localhost:3000"
     jwt_secret: str = DEFAULT_JWT_SECRET
+    # Reverse proxies in front of the API that append to X-Forwarded-For (e.g. 1 behind the host's
+    # load balancer). 0 = no proxy: the client IP is the socket peer and X-Forwarded-For is ignored.
+    # Never set it higher than the real number of proxies: clients could then spoof their IP.
+    trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
 
     @property
     def is_production(self) -> bool:
