@@ -74,3 +74,10 @@ def test_cors_post_preflight_from_unknown_origin_is_rejected() -> None:
     r = _preflight("POST", "content-type, idempotency-key", origin="https://evil.example")
     assert r.status_code == 400
     assert "access-control-allow-origin" not in r.headers
+
+
+def test_cors_exposes_retry_after_to_the_browser() -> None:
+    # Checkout reads Retry-After on 429; a cross-origin page sees it only if it is exposed.
+    r = client.get("/api/v1/health", headers={"Origin": ALLOWED_ORIGIN})
+    exposed = {h.strip().lower() for h in r.headers["access-control-expose-headers"].split(",")}
+    assert exposed == {"retry-after"}

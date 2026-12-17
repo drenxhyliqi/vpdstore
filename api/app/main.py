@@ -32,6 +32,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=True,
         allow_methods=CORS_METHODS,
         allow_headers=CORS_HEADERS,
+        # Browsers hide non-safelisted response headers cross-origin; checkout reads this on 429.
+        expose_headers=["Retry-After"],
     )
     app.include_router(health.router, prefix=API_PREFIX)
     app.include_router(categories.router, prefix=API_PREFIX)
