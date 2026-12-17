@@ -1,4 +1,4 @@
-# VPD Store API contract — v1.4 (2026-12-17)
+# VPD Store API contract — v1.5 (2026-12-17)
 
 Single source of truth for request/response shapes between `api/` and `web/`. Only the orchestrator
 edits this file; agents propose changes in their reports. Any change after v1 bumps the version
@@ -40,6 +40,9 @@ the built storefront and change only with a matching frontend change.
   | `unauthorized` | 401 | — |
   | `forbidden` | 403 | — |
 
+  `Retry-After` is set with `ApiError(..., retry_after=seconds)`. Error responses never carry
+  `Cache-Control: public`. Usage: `raise not_found("...")`,
+  `raise ApiError(409, "out_of_stock", "...", extra={"product_ids": [3]})`.
   New codes are added to this table first. Unhandled exceptions return 500
   `{ "detail": "Ndodhi një gabim. Provoni përsëri.", "code": "internal_error" }` and are logged;
   stack traces never reach the client. Validation errors keep FastAPI's default 422 body.
@@ -86,7 +89,7 @@ when empty, never `null`.
 price (sale price while the sale is active). Defaults: `sort=newest`, `page=1`, `page_size=24`
 (clients send them explicitly anyway). An unknown or inactive `category` slug → 404 `not_found`.
 `sort=relevance` (for `/kerko`) orders by the same ranking as `/search/suggest`: name starts with
-the query, then a word starts with it, then trigram word similarity, then `id`. Without `q` it
+the query, then a word starts with it, then trigram word similarity, then `id` descending. Without `q` it
 behaves exactly like `newest` (no error). The default sort stays `newest`.
 Nullable: `brand`, `image_url`, `image_url_2`, image `alt`, `short_description`, `sale_ends_at`.
 `ProductDetail.category` is never null.
@@ -164,6 +167,7 @@ D3 banners from DB, promos/brands/featured tiles stay in `web/lib/` · D4 `short
 `features` JSONB · D5 honeypot fake success.
 
 ## Changelog
+- v1.5: wording only — relevance tie-break is `id` descending; `retry_after`; errors never publicly cached.
 - v1.4: shared error body with optional `extra`, code table, `internal_error`; `sort=relevance`.
 - v1.1: dev seed may use site-relative `web/public` image paths.
 - v1.3: /products price units, defaults, unknown category 404, nullability; phone rule matches checkout; client lives in `web/lib/api/`.
