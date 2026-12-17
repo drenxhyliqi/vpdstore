@@ -1,4 +1,4 @@
-# VPD Store API contract — v1.6 (2026-12-17)
+# VPD Store API contract — v1.7 (2026-12-17)
 
 Single source of truth for request/response shapes between `api/` and `web/`. Only the orchestrator
 edits this file; agents propose changes in their reports. Any change after v1 bumps the version
@@ -41,6 +41,7 @@ the built storefront and change only with a matching frontend change.
   | `forbidden` | 403 | — |
   | `method_not_allowed` | 405 | — (plus the `Allow` header) |
   | `idempotency_conflict` | 409 | — (same `Idempotency-Key`, different body) |
+  | `bad_request` | 400, 413, 415, other 4xx without a more specific code | — |
   | `internal_error` | 500 | — |
 
   `Retry-After` is set with `ApiError(..., retry_after=seconds)`. Error responses never carry
@@ -58,8 +59,10 @@ the built storefront and change only with a matching frontend change.
 - Input limits (violations → 422 unless noted): text query params (`q`, `brand`, `category`)
   reject NUL bytes and control characters; `q` ≤ 200 chars, `brand` ≤ 100, `category` ≤ 140;
   `min_price`/`max_price` integers 0 … 100 000 000 (1 000 000 €); `page` 1 … 10 000.
-  Slugs (products and categories) match `^[a-z0-9]+(?:-[a-z0-9]+)*$`, max 220 chars, enforced by
-  a DB CHECK; a `{slug}` path segment that doesn't match → 404 `not_found` (never a 500).
+  Search text: the client collapses runs of ordinary spaces to one and trims before sending; tabs,
+  newlines and other control characters are rejected (422).
+  Slugs match `^[a-z0-9]+(?:-[a-z0-9]+)*$` — products max 220 chars, categories max 140 — enforced
+  by a DB CHECK and the column length; a `{slug}` path segment that doesn't match → 404 `not_found` (never a 500).
 - `/docs`, `/redoc` and `/openapi.json` exist only when `ENV` ≠ `production` (404 in production).
 - Public GET responses send `Cache-Control: public, max-age=60` (the browser→API calls from search
   and filters benefit; Next's own cache is controlled by `next.revalidate`/tags).
@@ -143,12 +146,23 @@ Response:
   "address": "str", "note": "str|null", "website": "honeypot, must be empty",
   "items": [{ "product_id": 1, "quantity": 2 }] }
 ```
-- **Idempotency (required header):** `Idempotency-Key: <UUID v4>`. Checkout creates one key per
-  order attempt, keeps it (sessionStorage) until the order succeeds or the cart changes, and
-  sends the same key if the customer presses "Konfirmo" again. The server stores the key with the
-  order (unique) for 24 h: the same key + same body returns the original 201 unchanged without
-  creating anything; the same key + a different body → 409 `idempotency_conflict`; a missing or
-  malformed key → 422. Enforced from task 2.3; the frontend sends it from task 1.9.
+- **Idempotency (required header, enforced by the backend in PostgreSQL):**
+  `Idempotency-Key: <UUID v4>`. Rules (decision 2026-12-17, "cart only"):
+  - **Client:** the key is a random UUID (never derived from the cart contents), bound to the
+    current cart. It stays the same while the cart is unchanged — editing the customer form does
+    **not** create a new key. Changing the cart (lines or quantities) creates a new key. After a
+    201 the cart is cleared and the key is retired; the next checkout always starts with a new key,
+    even for identical contents. Stored in sessionStorage next to a fingerprint of the cart lines.
+  - **Server:** the key and a SHA-256 of the canonical request (normalised phone, trimmed fields,
+    merged and sorted items, honeypot excluded) are stored on the order; the key is unique and kept
+    for the life of the order. The order transaction first takes a transaction-scoped advisory lock
+    on the key, so concurrent requests with one key are serialised. Then: key unknown → create the
+    order; key known + same hash → return the original 201 body unchanged, create nothing, touch no
+    stock, send no email; key known + different hash (e.g. edited address) → 409
+    `idempotency_conflict`. Missing or malformed key → 422. Requests that create no order (422,
+    409 stock, 429, honeypot) store no key, so the customer can fix and resend with the same key.
+  - On 409 `idempotency_conflict` the client keeps the key and tells the customer the order was
+    most likely already placed and to call the store; it never switches to a new key by itself.
 - Checkout **never retries automatically.** On status 0 (network/timeout) or 500 the outcome is
   unknown: show that the order may have gone through, keep the form and the same key, and let
   the customer retry manually (safe because of the key) or call the store.
@@ -193,6 +207,7 @@ D3 banners from DB, promos/brands/featured tiles stay in `web/lib/` · D4 `short
 `features` JSONB · D5 honeypot fake success.
 
 ## Changelog
+- v1.7: `bad_request` code; slug max 220 (products) / 140 (categories); search whitespace rule; idempotency is cart-only, keys retired after success, server enforcement with advisory lock + request hash, keys kept for the life of the order.
 - v1.6: CORS on every response incl. 500, method/header allow-lists, `method_not_allowed` / `idempotency_conflict` / `internal_error` codes, input limits, slug format, docs off in production, `Idempotency-Key` + no-auto-retry checkout rule, revalidate secret ≥ 32 chars and tag length.
 - v1.5: wording only — relevance tie-break is `id` descending; `retry_after`; errors never publicly cached.
 - v1.4: shared error body with optional `extra`, code table, `internal_error`; `sort=relevance`.

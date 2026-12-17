@@ -35,7 +35,7 @@ Deferred: M7 (unbounded `/products/slugs`, 1-char `q`, `brand` index) — revisi
 |---|---|---|---|
 | 2.1 | Home, product page, header categories, footer/settings from the API (ISR + tags); delete demo data modules (keep `web/public/demo-products/` for the dev seed until real products exist) | frontend | 1.3–1.5 |
 | 2.2 | `/kategoria/[...slug]` (ISR page 1, client-side filters/sort/pages), `/kerko`, typeahead, `/ofertat` | frontend | 2.1 |
-| 2.3 ∥ | `POST /cart/quote`, `POST /orders` (row locks, rate limit, honeypot), transition service, race tests | commerce | 1.6 |
+| 2.3 ∥ | `POST /cart/quote`, `POST /orders` (row locks, idempotency via migration 0005, rate limit, honeypot), transition service, race + idempotency tests | commerce | 1.6 |
 | 2.4 | Resend emails + Albanian templates | commerce | 2.3 |
 | 2.5 | Cart page + checkout use `/cart/quote` and real `/orders`; remove fake-order fallback | frontend | 2.3 |
 | 2.6 | Review: money/stock/race, no fake paths, `next build` route table | qa | 2.2, 2.5 |
@@ -44,7 +44,7 @@ Deferred: M7 (unbounded `/products/slugs`, 1-char `q`, `brand` index) — revisi
 | # | Task | Agent | Depends on |
 |---|---|---|---|
 | 3.0 | Detail the admin section of the contract | orchestrator | Wave 2 |
-| 3.1 | AdminUser model + migration **0005** (0004 is fix batch 1.9), auth, CLI, default-deny test | admin | 3.0 |
+| 3.1 | AdminUser model + migration **0006** (0004 = fix batch 1.9, 0005 = order idempotency in 2.3), auth, CLI, default-deny test | admin | 3.0 |
 | 3.2 | Products/categories/banners CRUD, Cloudinary signing, image order, stock edit, revalidation calls | admin | 3.1 |
 | 3.3 | Orders list/detail/status (calls commerce service), dashboard, settings, print slip | admin | 3.1, 2.3 |
 | 3.4 | Admin UI screens (Corbel structure, VPD red) | admin | 3.2/3.3 per screen |
