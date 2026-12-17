@@ -5,6 +5,8 @@ from typing import Annotated, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, StringConstraints
 
+from app.core.inputs import SLUG_MAX_LENGTH, SLUG_PATTERN
+
 
 def _utc_iso(value: datetime) -> str:
     return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -22,6 +24,13 @@ ProductSort = Literal["newest", "price_asc", "price_desc", "best_selling", "disc
 Feature = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 FeatureList = Annotated[list[Feature], Field(max_length=20)]
 ShortDescription = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
+# Product slug, same rule as the DB CHECK `slug_format`; category slugs are capped by their column.
+SlugStr = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=SLUG_MAX_LENGTH, pattern=SLUG_PATTERN)
+]
+CategorySlugStr = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=140, pattern=SLUG_PATTERN)
+]
 
 
 class _Out(BaseModel):

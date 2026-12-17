@@ -1,4 +1,5 @@
-"""The shared error body (app.core.errors). Throwaway routes live on a separate test app only."""
+"""The shared error body (app.core.errors). Throwaway routes live on separate test apps only:
+`error_client` (bare app, handlers only) and `real_stack` (`create_app()`, real middleware stack)."""
 
 import logging
 
@@ -98,3 +99,86 @@ def test_catalogue_404_body_unchanged_and_not_cached(
     assert r.status_code == 404
     assert r.json() == {"detail": detail, "code": "not_found"}
     assert "public" not in r.headers.get("cache-control", "")
+
+
+# --- The real middleware stack (create_app): CORS must wrap every error, 500s included ------------
+
+ALLOWED_ORIGIN = "http://localhost:3000"
+
+
+@pytest.fixture
+def real_stack(monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    """`create_app()` with a known origin, plus throwaway routes added to that instance only."""
+    from app.core.config import Settings
+    from app.main import create_app
+
+    test_app = create_app(Settings(_env_file=None, web_origin=ALLOWED_ORIGIN))  # type: ignore[call-arg]
+
+    @test_app.get("/api/v1/__boom")
+    def boom() -> None:
+        raise RuntimeError("secret connection string postgres://user:pw@db")
+
+    @test_app.post("/api/v1/__boom")
+    def boom_post() -> None:
+        raise RuntimeError("boom on POST")
+
+    @test_app.get("/api/v1/__status/{status}")
+    def status(status: int) -> None:
+        from fastapi import HTTPException
+
+        raise HTTPException(status_code=status, detail="English internals")
+
+    return TestClient(test_app, raise_server_exceptions=False)
+
+
+@pytest.mark.parametrize("method", ["get", "post"])
+def test_500_through_real_stack_is_readable_by_allowed_origin(
+    real_stack: TestClient, caplog, method: str
+) -> None:
+    with caplog.at_level(logging.ERROR):
+        r = getattr(real_stack, method)("/api/v1/__boom", headers={"Origin": ALLOWED_ORIGIN})
+    assert r.status_code == 500
+    assert r.json() == {"detail": "Ndodhi një gabim. Provoni përsëri.", "code": "internal_error"}
+    assert r.headers["access-control-allow-origin"] == ALLOWED_ORIGIN
+    assert r.headers["access-control-allow-credentials"] == "true"
+    assert "secret" not in r.text
+    # Logged exactly once, with the traceback.
+    errors = [rec for rec in caplog.records if rec.levelno >= logging.ERROR]
+    assert len(errors) == 1 and errors[0].name == "app.errors" and errors[0].exc_info is not None
+
+
+def test_500_through_real_stack_is_not_readable_by_other_origins(real_stack: TestClient) -> None:
+    r = real_stack.get("/api/v1/__boom", headers={"Origin": "https://evil.example"})
+    assert r.status_code == 500 and r.json()["code"] == "internal_error"
+    assert "access-control-allow-origin" not in r.headers
+
+
+def test_unknown_route_is_contract_404_with_cors(real_stack: TestClient) -> None:
+    r = real_stack.get("/api/v1/does-not-exist", headers={"Origin": ALLOWED_ORIGIN})
+    assert r.status_code == 404
+    assert r.json() == {"detail": "Nuk u gjet.", "code": "not_found"}
+    assert r.headers["access-control-allow-origin"] == ALLOWED_ORIGIN
+    assert "public" not in r.headers.get("cache-control", "")
+
+
+def test_wrong_method_is_contract_405_with_allow_header(real_stack: TestClient) -> None:
+    r = real_stack.delete("/api/v1/products", headers={"Origin": ALLOWED_ORIGIN})
+    assert r.status_code == 405
+    assert r.json() == {"detail": "Kjo metodë nuk lejohet.", "code": "method_not_allowed"}
+    assert r.headers["allow"] == "GET"
+    assert r.headers["access-control-allow-origin"] == ALLOWED_ORIGIN
+
+
+@pytest.mark.parametrize(
+    ("status", "code"),
+    [(401, "unauthorized"), (403, "forbidden"), (404, "not_found"), (405, "method_not_allowed"),
+     (429, "rate_limited"), (400, "internal_error"), (413, "internal_error"),
+     (500, "internal_error"), (503, "internal_error")],
+)  # fmt: skip
+def test_http_exception_status_mapping(real_stack: TestClient, status: int, code: str) -> None:
+    r = real_stack.get(f"/api/v1/__status/{status}", headers={"Origin": ALLOWED_ORIGIN})
+    assert r.status_code == status
+    body = r.json()
+    assert set(body) == {"detail", "code"} and body["code"] == code
+    assert "English" not in body["detail"]  # only the Albanian texts from the mapping
+    assert r.headers["access-control-allow-origin"] == ALLOWED_ORIGIN

@@ -131,7 +131,18 @@ def test_q_filter_and_sku(db: Session, client: TestClient) -> None:
     make_product(db, slug="blender", name="Blender Nexser", sku="VPD-1001")
     assert slugs(client.get(URL, params={"q": "cajnik filter"})) == ["cajnik"]
     assert slugs(client.get(URL, params={"q": "vpd-1001"})) == ["blender"]
-    assert slugs(client.get(URL, params={"q": "100%"})) == []  # LIKE wildcards are escaped
+    assert slugs(client.get(URL, params={"q": "  VPD-1001 "})) == ["blender"]  # trimmed, any case
+
+
+def test_q_like_wildcards_are_escaped(db: Session, client: TestClient) -> None:
+    """`q=100%` must find only the literal "100%". Unescaped, the pattern `%100%%` would also match
+    "AB1009". The decoy hides "100" inside a word on purpose: a name with "100" or "1000" as a word
+    matches anyway through the trigram (typo) branch, whatever the escaping."""
+    make_product(db, slug="literal", name="Peshqir 100% pamuk")
+    make_product(db, slug="decoy", name="Kosh plastik AB1009")
+    assert slugs(client.get(URL, params={"q": "100%"})) == ["literal"]
+    # Control: without the `%`, both contain "100".
+    assert sorted(slugs(client.get(URL, params={"q": "100"}))) == ["decoy", "literal"]
 
 
 # --- sale window -----------------------------------------------------------------------------------

@@ -57,6 +57,7 @@ def test_seed_refuses_production(monkeypatch: pytest.MonkeyPatch, capsys) -> Non
         env="production",
         jwt_secret="x" * 40,
         web_origin="https://www.vpd.test",
+        database_url="postgresql+psycopg://shop:secret@db.vpd.test/vpd",
     )
     monkeypatch.setattr(seed_module, "get_settings", lambda: prod)
     assert seed_module.main() == 1

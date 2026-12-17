@@ -8,6 +8,13 @@ contract body `{ "detail", "code", "extra"? }` (docs/api-contract.md, "Errors").
 Routers and services never build error `JSONResponse`s by hand. Error responses never carry the
 public `Cache-Control` header: the handler builds a fresh response, so headers set on the
 injected `Response` by `public_cache` are dropped. 422 validation errors keep FastAPI's default.
+
+Starlette's own errors (unknown route, wrong method) get the same body, see `HTTP_STATUS_CODES`.
+
+Unhandled exceptions are caught by `CatchAllMiddleware`, not by an `Exception` handler: Starlette
+runs `Exception` handlers in `ServerErrorMiddleware`, *outside* `CORSMiddleware`, so the browser
+could not read the 500 body. `register_error_handlers` must run before `CORSMiddleware` is added
+(middleware added later wraps it), which `app.main.create_app` does.
 """
 
 import logging
@@ -15,6 +22,8 @@ from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 logger = logging.getLogger("app.errors")
 
@@ -61,13 +70,68 @@ async def _api_error_handler(_request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse(status_code=exc.status_code, content=exc.body(), headers=headers)
 
 
-async def _unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
-    logger.error("Unhandled error on %s %s", request.method, request.url.path, exc_info=exc)
+# Starlette/FastAPI `HTTPException` status -> (code, Albanian detail). Only codes from the contract
+# table. Any other 4xx falls back to `internal_error` with its own status (the contract has no
+# generic client-error code yet; none of our routes raise one), any 5xx to `internal_error`.
+HTTP_STATUS_CODES: dict[int, tuple[str, str]] = {
+    401: ("unauthorized", "Duhet të identifikoheni."),
+    403: ("forbidden", "Nuk keni leje për këtë veprim."),
+    404: ("not_found", "Nuk u gjet."),
+    405: ("method_not_allowed", "Kjo metodë nuk lejohet."),
+    429: ("rate_limited", "Shumë kërkesa. Provoni pas pak."),
+}
+
+
+async def _http_exception_handler(_request: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, StarletteHTTPException)
+    code, detail = HTTP_STATUS_CODES.get(exc.status_code, ("internal_error", INTERNAL_ERROR_DETAIL))
+    # exc.headers keeps e.g. `Allow` on a 405.
+    return JSONResponse(
+        status_code=exc.status_code, content={"detail": detail, "code": code}, headers=exc.headers
+    )
+
+
+def internal_error_response() -> JSONResponse:
     return JSONResponse(
         status_code=500, content={"detail": INTERNAL_ERROR_DETAIL, "code": "internal_error"}
     )
 
 
+class CatchAllMiddleware:
+    """Turns an unhandled exception into the contract's 500 body, logged once with the traceback.
+
+    Pure ASGI (no BaseHTTPMiddleware), sitting inside CORSMiddleware so the 500 carries the CORS
+    headers. If the response had already started, nothing can be sent: re-raise.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        started = False
+
+        async def send_wrapper(message: Message) -> None:
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_wrapper)
+        except Exception as exc:
+            if started:
+                raise
+            logger.error(
+                "Unhandled error on %s %s", scope.get("method"), scope.get("path"), exc_info=exc
+            )
+            await internal_error_response()(scope, receive, send)
+
+
 def register_error_handlers(app: FastAPI) -> None:
+    """Call before adding CORSMiddleware, so CORS wraps `CatchAllMiddleware`."""
     app.add_exception_handler(ApiError, _api_error_handler)
-    app.add_exception_handler(Exception, _unhandled_error_handler)
+    app.add_exception_handler(StarletteHTTPException, _http_exception_handler)
+    app.add_middleware(CatchAllMiddleware)

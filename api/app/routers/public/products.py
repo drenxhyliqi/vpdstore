@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.db import get_db
 from app.core.errors import not_found
 from app.core.http import public_cache
+from app.core.inputs import is_valid_slug, page_query, price_query, text_query
 from app.schemas.catalog import Page, ProductCard, ProductDetail, ProductSlug, ProductSort
 from app.services.catalog import (
     ProductQuery,
@@ -27,15 +28,15 @@ NOT_FOUND = {404: {"description": '`{ "detail": str, "code": "not_found" }`'}}
 def products(
     db: Db,
     now: Now,
-    category: Annotated[str | None, Query(max_length=140, description="Category slug; includes subcategories")] = None,
-    q: Annotated[str | None, Query(max_length=200)] = None,
+    category: Annotated[str | None, text_query(140, description="Category slug; includes subcategories")] = None,
+    q: Annotated[str | None, text_query(200)] = None,
     on_sale: bool = False,
     in_stock: bool = False,
-    brand: Annotated[str | None, Query(max_length=100)] = None,
-    min_price: Annotated[int | None, Query(ge=0, description="Cents, on the price paid now")] = None,
-    max_price: Annotated[int | None, Query(ge=0, description="Cents, on the price paid now")] = None,
+    brand: Annotated[str | None, text_query(100)] = None,
+    min_price: Annotated[int | None, price_query(description="Cents, on the price paid now")] = None,
+    max_price: Annotated[int | None, price_query(description="Cents, on the price paid now")] = None,
     sort: ProductSort = "newest",
-    page: Annotated[int, Query(ge=1, le=10_000)] = 1,
+    page: Annotated[int, page_query()] = 1,
     page_size: Annotated[int, Query(ge=1, le=48)] = 24,
 ) -> Page[ProductCard]:
     params = ProductQuery(
@@ -54,7 +55,8 @@ def product_slugs(db: Db) -> list[ProductSlug]:
 
 @router.get("/products/{slug}", response_model=ProductDetail, responses=NOT_FOUND)
 def product_detail(slug: str, db: Db, now: Now) -> ProductDetail:
-    detail = get_product_detail(db, slug, now)
+    # A malformed slug (NUL bytes, uppercase, too long, ...) can't exist: 404 without a query.
+    detail = get_product_detail(db, slug, now) if is_valid_slug(slug) else None
     if detail is None:
         raise not_found("Produkti nuk u gjet.")
     return detail

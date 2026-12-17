@@ -21,7 +21,7 @@ if config.config_file_name is not None and config.attributes.get("configure_logg
     fileConfig(config.config_file_name)
 
 # Objects created by hand in migrations (expression indexes) that autogenerate must not try to drop.
-MANUAL_INDEXES = {"ix_products_name_search", "ix_categories_name_search"}
+MANUAL_INDEXES = {"ix_products_name_search", "ix_categories_name_search", "ix_products_sku_lower"}
 
 
 def include_object(object, name, type_, reflected, compare_to):  # noqa: A002 (Alembic's signature)

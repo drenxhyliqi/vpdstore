@@ -11,6 +11,8 @@ SQLite and never the dev `vpd` database: search needs unaccent/pg_trgm and order
 - `client`: a TestClient whose `get_db` returns that same session.
 - `pin_now`: pins `get_now` (the API's clock) to a given datetime for sale/banner window edges.
 - `count_queries`: counts SQL statements, for N+1 guards.
+- `alembic_config`: Alembic on the test database, for migration tests (tests/test_migration_0004.py
+  shows the pattern: commit through `engine`, clean up in `finally`, end at head).
 
 Concurrency tests (e.g. two orders racing for the last item with SELECT ... FOR UPDATE) cannot use
 `db`: everything there is one uncommitted transaction on one connection. Commerce adds its own
@@ -53,15 +55,20 @@ def _test_database_url() -> str:
 
 
 @pytest.fixture(scope="session")
-def engine() -> Iterator[Engine]:
-    url = _test_database_url()
+def alembic_config() -> Config:
+    """Alembic pointed at the test database (for migration tests; always leave it at head)."""
     cfg = Config(str(API_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(API_DIR / "alembic"))
-    cfg.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
+    cfg.set_main_option("sqlalchemy.url", _test_database_url().replace("%", "%%"))
     cfg.attributes["configure_logger"] = False
-    command.upgrade(cfg, "head")
+    return cfg
 
-    eng = create_engine(url, connect_args=DB_CONNECT_ARGS)
+
+@pytest.fixture(scope="session")
+def engine(alembic_config: Config) -> Iterator[Engine]:
+    command.upgrade(alembic_config, "head")
+
+    eng = create_engine(_test_database_url(), connect_args=DB_CONNECT_ARGS)
     yield eng
     eng.dispose()
 
