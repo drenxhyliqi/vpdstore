@@ -71,8 +71,8 @@ async def _api_error_handler(_request: Request, exc: Exception) -> JSONResponse:
 
 
 # Starlette/FastAPI `HTTPException` status -> (code, Albanian detail). Only codes from the contract
-# table. Any other 4xx falls back to `internal_error` with its own status (the contract has no
-# generic client-error code yet; none of our routes raise one), any 5xx to `internal_error`.
+# table. Any other 4xx (400, 413, 415, ...) becomes `bad_request` with its own status kept; any 5xx
+# becomes `internal_error`.
 HTTP_STATUS_CODES: dict[int, tuple[str, str]] = {
     401: ("unauthorized", "Duhet të identifikoheni."),
     403: ("forbidden", "Nuk keni leje për këtë veprim."),
@@ -80,11 +80,19 @@ HTTP_STATUS_CODES: dict[int, tuple[str, str]] = {
     405: ("method_not_allowed", "Kjo metodë nuk lejohet."),
     429: ("rate_limited", "Shumë kërkesa. Provoni pas pak."),
 }
+BAD_REQUEST = ("bad_request", "Kërkesa nuk është e vlefshme.")
+INTERNAL_ERROR = ("internal_error", INTERNAL_ERROR_DETAIL)
+
+
+def _code_for_status(status_code: int) -> tuple[str, str]:
+    if status_code in HTTP_STATUS_CODES:
+        return HTTP_STATUS_CODES[status_code]
+    return BAD_REQUEST if 400 <= status_code < 500 else INTERNAL_ERROR
 
 
 async def _http_exception_handler(_request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, StarletteHTTPException)
-    code, detail = HTTP_STATUS_CODES.get(exc.status_code, ("internal_error", INTERNAL_ERROR_DETAIL))
+    code, detail = _code_for_status(exc.status_code)
     # exc.headers keeps e.g. `Allow` on a 405.
     return JSONResponse(
         status_code=exc.status_code, content={"detail": detail, "code": code}, headers=exc.headers

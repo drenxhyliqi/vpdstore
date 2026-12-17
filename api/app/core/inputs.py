@@ -1,4 +1,4 @@
-"""Shared input limits for public endpoints (docs/api-contract.md v1.6, "Input limits").
+"""Shared input limits for public endpoints (docs/api-contract.md v1.7, "Input limits").
 
 Anything a client sends that Postgres would refuse (NUL bytes, numbers beyond int4) must be stopped
 here as a 422 or 404, never reach the database and turn into a 500.
@@ -22,7 +22,8 @@ SAFE_TEXT_PATTERN = r"^[^\x00-\x1f\x7f-\x9f]*$"
 SLUG_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
 # The same rule in Postgres regex syntax (no non-capturing groups needed), used by the CHECKs.
 SLUG_SQL_PATTERN = "^[a-z0-9]+(-[a-z0-9]+)*$"
-SLUG_MAX_LENGTH = 220
+SLUG_MAX_LENGTH = 220  # products (column String(220))
+CATEGORY_SLUG_MAX_LENGTH = 140  # categories (column String(140))
 _SLUG_RE = re.compile(SLUG_PATTERN)
 
 PRICE_MAX_CENTS = 100_000_000  # 1 000 000 €
@@ -43,6 +44,7 @@ def page_query(**kwargs: Any) -> Any:
     return Query(ge=1, le=PAGE_MAX, **kwargs)
 
 
-def is_valid_slug(value: str) -> bool:
-    return len(value) <= SLUG_MAX_LENGTH and _SLUG_RE.fullmatch(value) is not None
+def is_valid_slug(value: str, max_length: int = SLUG_MAX_LENGTH) -> bool:
+    """Product slugs by default; pass `CATEGORY_SLUG_MAX_LENGTH` for a category slug."""
+    return len(value) <= max_length and _SLUG_RE.fullmatch(value) is not None
 

@@ -172,7 +172,8 @@ def test_wrong_method_is_contract_405_with_allow_header(real_stack: TestClient) 
 @pytest.mark.parametrize(
     ("status", "code"),
     [(401, "unauthorized"), (403, "forbidden"), (404, "not_found"), (405, "method_not_allowed"),
-     (429, "rate_limited"), (400, "internal_error"), (413, "internal_error"),
+     (429, "rate_limited"), (400, "bad_request"), (409, "bad_request"), (413, "bad_request"),
+     (415, "bad_request"), (422, "bad_request"), (499, "bad_request"),
      (500, "internal_error"), (503, "internal_error")],
 )  # fmt: skip
 def test_http_exception_status_mapping(real_stack: TestClient, status: int, code: str) -> None:
