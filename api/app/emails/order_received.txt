@@ -1,0 +1,23 @@
+VPD Store
+
+Faleminderit, {{ order.customer_name }}!
+Porosia juaj {{ order.order_number }} u pranua. Do t'ju kontaktojmë në telefon për ta konfirmuar porosinë.
+
+{% include "_order_table.txt" %}
+
+Adresa e dërgesës:
+{{ order.customer_name }}
+{{ order.address }}
+{{ order.city }}
+Tel: {{ order.phone|phone }}
+
+Pagesa bëhet në dorëzim.
+{% if order.note %}
+
+Shënimi:
+{{ order.note }}
+{% endif %}
+{% if order.store_phone %}
+
+Për çdo pyetje na telefononi në {{ order.store_phone }}.
+{% endif %}

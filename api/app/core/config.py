@@ -1,7 +1,8 @@
+import logging
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_JWT_SECRET = "change-me"
@@ -22,6 +23,13 @@ class Settings(BaseSettings):
     # load balancer). 0 = no proxy: the client IP is the socket peer and X-Forwarded-For is ignored.
     # Never set it higher than the real number of proxies: clients could then spoof their IP.
     trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
+    # Transactional email (app.services.email). No key (or an empty one) = emails disabled: each
+    # order logs one info line and nothing is sent. Production starts without it, with a warning.
+    resend_api_key: SecretStr | None = None
+    # Must be on a domain verified in Resend. The only source of the From header.
+    email_from: str = "VPD Store <porosi@localhost>"
+    # Fallback for the store's new-order alert; the private `store_notify_email` setting wins.
+    store_notify_email: str | None = None
 
     @property
     def is_production(self) -> bool:
@@ -41,7 +49,15 @@ class Settings(BaseSettings):
                 raise ValueError("WEB_ORIGIN must list only https:// origins in production")
             if self.database_url == DEFAULT_DATABASE_URL:
                 raise ValueError("DATABASE_URL must be set to the production database in production")
+            if not self.emails_enabled:
+                logging.getLogger(__name__).warning(
+                    "RESEND_API_KEY is not set: order emails are disabled"
+                )
         return self
+
+    @property
+    def emails_enabled(self) -> bool:
+        return bool(self.resend_api_key and self.resend_api_key.get_secret_value().strip())
 
 
 @lru_cache

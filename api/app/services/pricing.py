@@ -133,3 +133,11 @@ def quote(
         urls = load_card_images(db, products.keys())
         images = {pid: (urls[pid][0] if urls.get(pid) else None) for pid in products}
     return Quote(pricing, images)
+
+
+def format_eur(cents: int) -> str:
+    """The one money formatter on the server, identical to `formatPrice` in web/lib/format.ts:
+    `999` -> `9,99 €`, `123450` -> `1.234,50 €` (dot thousands, comma decimals, space, € after)."""
+    sign = "-" if cents < 0 else ""
+    euros, rest = divmod(abs(int(cents)), 100)
+    return f"{sign}{euros:,}".replace(",", ".") + f",{rest:02d} €"
