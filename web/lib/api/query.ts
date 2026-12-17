@@ -38,7 +38,7 @@ export const DEFAULT_PAGE_SIZE = 24;
 export const MAX_PAGE_SIZE = 48;
 
 /**
- * Contract v1.6 input limits. Values past them would get a 422, so the client trims text to the
+ * Contract v1.7 input limits. Values past them would get a 422, so the client trims text to the
  * limit and clamps numbers instead. Lengths are UTF-16 units, never more than the API's characters.
  */
 export const QUERY_LIMITS = {
@@ -50,12 +50,26 @@ export const QUERY_LIMITS = {
   maxPage: 10_000,
 } as const;
 
-/** NUL and other control characters are rejected by the API (422); they never come from typing. */
-const CONTROL_CHARS = /[\u0000-\u001f\u007f]/g;
+/**
+ * NUL and other control characters are rejected by the API (422); they never come from typing.
+ * Tab, newline, vertical tab, form feed and CR (U+0009-U+000D) are whitespace instead (below).
+ */
+const CONTROL_CHARS = /[\u0000-\u0008\u000e-\u001f\u007f]/g;
+/** Any run of whitespace (spaces, tabs, newlines, NBSP, ...). */
+const WHITESPACE_RUN = /\s+/g;
 
-/** Trimmed text without control characters, cut to `max`; `undefined` when nothing is left. */
+/**
+ * Contract v1.7 search-text rule: control characters are stripped, every run of whitespace (tabs
+ * and newlines included) becomes one space, and the ends are trimmed. Pasted multi-line text
+ * therefore never reaches the API as a 422.
+ */
+export function normalizeSearchText(v: string | null | undefined): string {
+  return (v ?? "").replace(CONTROL_CHARS, "").replace(WHITESPACE_RUN, " ").trim();
+}
+
+/** Normalised text (see `normalizeSearchText`) cut to `max`; `undefined` when nothing is left. */
 function cleanText(v: string | null | undefined, max: number): string | undefined {
-  const t = v?.replace(CONTROL_CHARS, "").trim().slice(0, max).trim();
+  const t = normalizeSearchText(v).slice(0, max).trim();
   return t ? t : undefined;
 }
 

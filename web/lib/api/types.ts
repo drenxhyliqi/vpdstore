@@ -26,6 +26,7 @@ export type ApiErrorCode =
   | "forbidden"
   | "method_not_allowed"
   | "idempotency_conflict"
+  | "bad_request"
   | "internal_error";
 
 /**

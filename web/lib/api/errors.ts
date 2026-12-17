@@ -1,6 +1,6 @@
 import type { ApiErrorCode } from "./types";
 
-/** Every code in the contract v1.6 error table. Anything else in a body is treated as unknown. */
+/** Every code in the contract v1.7 error table. Anything else in a body is treated as unknown. */
 const KNOWN_CODES: readonly ApiErrorCode[] = [
   "not_found",
   "out_of_stock",
@@ -11,6 +11,7 @@ const KNOWN_CODES: readonly ApiErrorCode[] = [
   "forbidden",
   "method_not_allowed",
   "idempotency_conflict",
+  "bad_request",
   "internal_error",
 ];
 
