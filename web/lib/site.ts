@@ -1,4 +1,24 @@
-// Static store info until Phase 1 serves it from GET /settings/public.
+/** Store info and delivery settings as the UI uses them; `mapPublicSettings` builds it from the API. */
+export type StoreInfo = {
+  name: string;
+  phone: string;
+  email: string | null;
+  address: string;
+  deliveryFeeCents: number;
+  freeDeliveryThresholdCents: number;
+  /** Cities the checkout accepts (the API validates against the same list). */
+  deliveryCities: string[];
+  deliveryTimeText: string | null;
+  announcement: string | null;
+  socials: {
+    facebook: string | null;
+    instagram: string | null;
+    tiktok: string | null;
+  };
+};
+
+// Static store info until Phase 1 serves it from GET /settings/public (`getPublicSettings` in
+// `web/lib/api/server.ts`).
 export const site = {
   name: "VPD Store",
   // TODO: replace with the real store phone.
@@ -59,8 +79,12 @@ export type CategoryIcon =
 export type NavCategory = {
   label: string;
   slug: string;
-  icon: CategoryIcon; /** One-line hint shown in the categories menu. */
-  blurb: string;
+  icon: CategoryIcon;
+  /** One-line hint shown in the categories menu; the API may send none. */
+  blurb: string | null;
+  // Filled by the API mapper; the static list below leaves them out.
+  imageUrl?: string | null;
+  children?: NavCategory[];
 };
 
 // PLACEHOLDER: replaced by GET /categories in Phase 2. Edit to match the real catalogue.
