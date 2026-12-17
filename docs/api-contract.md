@@ -1,4 +1,4 @@
-# VPD Store API contract — v1.7 (2026-12-17)
+# VPD Store API contract — v1.8 (2026-12-17)
 
 Single source of truth for request/response shapes between `api/` and `web/`. Only the orchestrator
 edits this file; agents propose changes in their reports. Any change after v1 bumps the version
@@ -137,8 +137,13 @@ Response:
   "subtotal_cents": 5980, "delivery_fee_cents": 0, "total_cents": 5980,
   "free_delivery_threshold_cents": 5000 }
 ```
-`issue` ∈ `null`, `"unavailable"` (inactive/deleted), `"insufficient_stock"` (quantity clamped to
-`available_qty`), `"price_changed"`. Quote never reserves stock.
+`issue` ∈ `null`, `"unavailable"` (inactive, deleted, unknown id, or in a hidden category:
+`quantity`, `available_qty`, `line_total_cents` are 0; for an unknown id `slug`/`name` are `""`
+and `image_url` null, so the client keeps its own name), `"insufficient_stock"` (`quantity`
+clamped to `available_qty`, which may be 0). `"price_changed"` is reserved and currently never
+sent: orders are always priced from the DB at commit. `subtotal_cents` counts only what can be
+bought now. The quote accepts an empty `items` list (orders need ≥ 1 line). Duplicate ids are
+merged in first-seen order; a merged quantity above 10 → 422. Quote never reserves stock.
 
 **POST `/orders`** — **FROZEN** request (sent by `web/lib/checkout.ts`):
 ```json
@@ -168,7 +173,8 @@ Response:
   the customer retry manually (safe because of the key) or call the store.
 - 201 `{ "order_number": "VPD-2026-000123", "total_cents": 5980 }`
 - 409 `out_of_stock` / `price_changed` (checkout sends the customer back to the cart)
-- 429 `rate_limited` (5/minute per IP)
+- 429 `rate_limited` (5/minute per IP, sliding window; checked after body/key validation, so 422s
+  don't count, honeypot hits do)
 - 422 validation: city must be in `delivery_cities`; phone must match what checkout accepts —
   Kosovo mobile `4[3-9]` + 6 digits or landline `[23]` + 7 digits, prefixed `0`, `+383` or `00383`,
   after removing spaces, `-`, `.`, `(`, `)`, `/` (same rule as `PHONE_RE` in `web/lib/checkout.ts`).
@@ -182,6 +188,11 @@ Response:
 
 Order statuses: `new → confirmed → shipped → delivered`; `cancelled` from `new|confirmed|shipped`
 (restocks). The transition rules live in `api/app/services/orders.py` (commerce) and admin calls them.
+
+## Storefront URLs
+Category pages: `/kategoria/<root-slug>[/<child-slug>…]` (cumulative path of slugs, root first, as
+the breadcrumbs build them); the API filter uses only the last slug (`?category=<leaf>`). Product
+pages: `/produkti/<slug>`. Search: `/kerko?q=`. Offers: `/ofertat`.
 
 ## Admin (admin-engineer) — outline, detailed before Phase 4 starts
 All under `/admin`. Every route except `POST /admin/auth/login` requires the session cookie
@@ -207,6 +218,7 @@ D3 banners from DB, promos/brands/featured tiles stay in `web/lib/` · D4 `short
 `features` JSONB · D5 honeypot fake success.
 
 ## Changelog
+- v1.8: quote line details (`unavailable`/`insufficient_stock`/unknown id, `price_changed` reserved), empty quote allowed, merged qty > 10 → 422, rate-limit order of checks, storefront URL scheme.
 - v1.7: `bad_request` code; slug max 220 (products) / 140 (categories); search whitespace rule; idempotency is cart-only, keys retired after success, server enforcement with advisory lock + request hash, keys kept for the life of the order.
 - v1.6: CORS on every response incl. 500, method/header allow-lists, `method_not_allowed` / `idempotency_conflict` / `internal_error` codes, input limits, slug format, docs off in production, `Idempotency-Key` + no-auto-retry checkout rule, revalidate secret ≥ 32 chars and tag length.
 - v1.5: wording only — relevance tie-break is `id` descending; `retry_after`; errors never publicly cached.
