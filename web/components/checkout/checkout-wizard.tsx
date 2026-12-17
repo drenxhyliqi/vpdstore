@@ -18,7 +18,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 
-import { useCart, useCartHydrated } from "@/lib/cart-store";
+import { type CartItem, useCart, useCartHydrated } from "@/lib/cart-store";
 import {
   CHECKOUT_STEPS,
   type CheckoutValues,
@@ -128,9 +128,11 @@ export function CheckoutWizard() {
       router.replace(`/porosia/sukses?${qs.toString()}`);
       clearCart();
     } catch (e) {
+      // The form keeps its values and placeOrder keeps the same Idempotency-Key, so pressing
+      // "Konfirmo" again is safe. Nothing here retries on its own.
       setSubmitError(
         e instanceof OrderError
-          ? e.message
+          ? withProductNames(e, items)
           : "Diçka shkoi keq. Provoni përsëri.",
       );
     }
@@ -475,6 +477,14 @@ export function CheckoutWizard() {
       </aside>
     </div>
   );
+}
+
+/** For stock/price errors, names the cart lines the server pointed at (`extra.product_ids`). */
+function withProductNames(e: OrderError, items: CartItem[]): string {
+  const names = items
+    .filter((i) => e.productIds.includes(i.productId))
+    .map((i) => i.name);
+  return names.length > 0 ? `${e.message} Produktet: ${names.join(", ")}.` : e.message;
 }
 
 function ReviewBlock({
