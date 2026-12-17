@@ -24,6 +24,8 @@ export function CartLine({
   const setQty = useCart((s) => s.setQty);
   const remove = useCart((s) => s.remove);
   const onSale = item.unitPriceCents < item.regularPriceCents;
+  // Marked by the last quote: not counted in totals, must be removed before checkout.
+  const unavailable = item.unavailable === true;
   const href = `/produkti/${item.slug}`;
 
   return (
@@ -39,6 +41,7 @@ export function CartLine({
         className={cn(
           "relative shrink-0 overflow-hidden rounded-lg bg-surface",
           compact ? "size-20" : "size-24 sm:size-28",
+          unavailable && "opacity-50",
         )}
         tabIndex={-1}
         aria-hidden
@@ -64,7 +67,10 @@ export function CartLine({
           <Link
             href={href}
             onClick={onNavigate}
-            className="line-clamp-2 text-[14px] leading-snug font-semibold text-ink hover:text-brand sm:text-[15px]"
+            className={cn(
+              "line-clamp-2 text-[14px] leading-snug font-semibold hover:text-brand sm:text-[15px]",
+              unavailable ? "text-neutral-500" : "text-ink",
+            )}
           >
             {item.name}
           </Link>
@@ -77,30 +83,48 @@ export function CartLine({
             <Trash2 className="size-4" aria-hidden />
           </button>
         </div>
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
-          <QtyStepper
-            qty={item.qty}
-            max={item.maxQty}
-            onChange={(q) => setQty(item.productId, q)}
-            size="sm"
-            label={`Sasia e ${item.name}`}
-          />
-          <p className="flex items-baseline gap-2 tabular-nums">
-            {onSale && (
-              <span className="text-[12.5px] text-neutral-400 line-through">
-                {formatPrice(item.regularPriceCents * item.qty)}
+        {unavailable ? (
+          <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
+            <p className="flex items-center gap-2 text-[13px] text-neutral-500">
+              <span className="rounded-md bg-neutral-500 px-2 py-1 text-[12px] leading-none font-semibold text-white">
+                E shitur
               </span>
-            )}
-            <span
-              className={cn(
-                "text-[15px] font-bold",
-                onSale ? "text-brand" : "text-ink",
-              )}
+              Nuk mund të porositet më.
+            </p>
+            <button
+              type="button"
+              onClick={() => remove(item.productId)}
+              className="cursor-pointer text-[13.5px] font-semibold text-brand underline-offset-4 hover:underline"
             >
-              {formatPrice(item.unitPriceCents * item.qty)}
-            </span>
-          </p>
-        </div>
+              Hiqe nga shporta
+            </button>
+          </div>
+        ) : (
+          <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
+            <QtyStepper
+              qty={item.qty}
+              max={item.maxQty}
+              onChange={(q) => setQty(item.productId, q)}
+              size="sm"
+              label={`Sasia e ${item.name}`}
+            />
+            <p className="flex items-baseline gap-2 tabular-nums">
+              {onSale && (
+                <span className="text-[12.5px] text-neutral-400 line-through">
+                  {formatPrice(item.regularPriceCents * item.qty)}
+                </span>
+              )}
+              <span
+                className={cn(
+                  "text-[15px] font-bold",
+                  onSale ? "text-brand" : "text-ink",
+                )}
+              >
+                {formatPrice(item.unitPriceCents * item.qty)}
+              </span>
+            </p>
+          </div>
+        )}
       </div>
     </li>
   );

@@ -5,11 +5,12 @@ import Link from "next/link";
 import { useRef } from "react";
 
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { cartCount, cartSubtotal, useCart } from "@/lib/cart-store";
+import { cartCount, useCart } from "@/lib/cart-store";
 import { formatPrice } from "@/lib/format";
 
 import { CartLine } from "./cart-line";
 import { FreeDelivery } from "./free-delivery";
+import { useCartTotals } from "./use-cart-totals";
 
 /** Floating card from the right, opened when a product is added (Corbel drawer style). */
 export function CartDrawer() {
@@ -17,7 +18,7 @@ export function CartDrawer() {
   const setOpen = useCart((s) => s.setDrawerOpen);
   const items = useCart((s) => s.items);
   const lastAddedId = useCart((s) => s.lastAddedId);
-  const subtotal = cartSubtotal(items);
+  const { subtotalCents: subtotal, rules } = useCartTotals(items);
   const count = cartCount(items);
   const close = () => setOpen(false);
   // Focus the heading on open (screen readers announce it) instead of outlining the first link.
@@ -77,7 +78,7 @@ export function CartDrawer() {
               ))}
             </ul>
             <div className="grid gap-4 border-t border-black/[.07] p-5">
-              <FreeDelivery subtotalCents={subtotal} />
+              <FreeDelivery subtotalCents={subtotal} rules={rules} />
               <p className="flex items-baseline justify-between text-[15px]">
                 <span className="text-neutral-600">Nëntotali</span>
                 <span className="text-[20px] font-bold tabular-nums">

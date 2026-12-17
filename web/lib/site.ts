@@ -18,15 +18,13 @@ export type StoreInfo = {
 };
 
 /**
- * Static values that are not admin settings. Store contact, address and socials come from
- * `GET /settings/public` (`getPublicSettings` in `web/lib/api/server.ts`).
- * TODO(task 2.5): the cart store still reads the two delivery values below; the cart and checkout
- * switch to the server's `POST /cart/quote` totals and `/settings/public`, then they go.
+ * The only static store value: the brand name is not an admin setting. Contact, address, socials,
+ * delivery fee, free-delivery threshold and delivery cities all come from `GET /settings/public`
+ * (`getPublicSettings` in `web/lib/api/server.ts`; the cart and checkout read them through
+ * `StoreSettingsProvider`).
  */
 export const site = {
   name: "VPD Store",
-  deliveryFeeCents: 200,
-  freeDeliveryThresholdCents: 5000,
 } as const;
 
 export type FooterGroup = { title: string; links: NavLink[] };
