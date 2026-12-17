@@ -13,14 +13,34 @@ import { z } from "zod";
 const TAG_RE =
   /^(categories|settings|home|products|product:[a-z0-9-]+|category:[a-z0-9-]+)$/;
 
+/** Next ignores tags longer than this, so a longer one is a client bug (contract: Revalidation). */
+const MAX_TAG_LENGTH = 256;
+
 const bodySchema = z.object({
-  tags: z.array(z.string().regex(TAG_RE)).min(1).max(50),
+  tags: z.array(z.string().max(MAX_TAG_LENGTH).regex(TAG_RE)).min(1).max(50),
 });
 
-/** Constant-time compare. Hashing first gives equal-length buffers without leaking the length. */
+/** Contract: the shared secret is at least 32 characters; a shorter one disables the route. */
+const MIN_SECRET_LENGTH = 32;
+let weakSecretLogged = false;
+
+/**
+ * Constant-time compare. Hashing first gives equal-length buffers without leaking the length.
+ * A missing or too-short `REVALIDATE_SECRET` (e.g. the example `change-me`) rejects every request,
+ * so a weak deploy can't be used to re-render the whole catalogue in a loop.
+ */
 function secretMatches(given: string | null): boolean {
   const expected = process.env.REVALIDATE_SECRET;
-  if (!expected || !given) return false;
+  if (!expected || expected.length < MIN_SECRET_LENGTH) {
+    if (!weakSecretLogged) {
+      weakSecretLogged = true;
+      console.error(
+        `revalidate: REVALIDATE_SECRET is missing or shorter than ${MIN_SECRET_LENGTH} characters; every request is rejected.`,
+      );
+    }
+    return false;
+  }
+  if (!given) return false;
   const a = createHash("sha256").update(given).digest();
   const b = createHash("sha256").update(expected).digest();
   return timingSafeEqual(a, b);
