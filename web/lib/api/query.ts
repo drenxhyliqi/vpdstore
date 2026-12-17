@@ -35,6 +35,10 @@ export const PRODUCT_SORTS: readonly ApiProductSort[] = [
  */
 export const DEFAULT_SORT: ApiProductSort = "newest";
 export const DEFAULT_PAGE_SIZE = 24;
+/** `/ofertat` page 1 (ISR) and its client listing: biggest discount first. */
+export const OFFERS_DEFAULT_SORT: ApiProductSort = "discount";
+/** `/kerko`: search ranking first (the API treats it as `newest` without `q`). */
+export const SEARCH_DEFAULT_SORT: ApiProductSort = "relevance";
 export const MAX_PAGE_SIZE = 48;
 
 /**

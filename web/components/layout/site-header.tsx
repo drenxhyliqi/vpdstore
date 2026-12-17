@@ -38,7 +38,9 @@ export function SiteHeader({
               className="h-9 w-auto md:h-10"
             />
           </Link>
-          <SearchForm className="col-span-2 row-start-2 md:col-span-1 md:col-start-2 md:row-start-1 md:w-[clamp(320px,40vw,560px)]" />
+          <SearchForm
+            categories={categories}
+            className="col-span-2 row-start-2 md:col-span-1 md:col-start-2 md:row-start-1 md:w-[clamp(320px,40vw,560px)]" />
           {/* Cart is live (client store); wishlist count lands with the wishlist store. */}
           <div className="col-start-2 row-start-1 flex items-center gap-1.5 justify-self-end md:col-start-3">
             <HeaderActions />
