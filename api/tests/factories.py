@@ -10,9 +10,17 @@ import itertools
 from datetime import datetime
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Banner, Category, Product, ProductImage, Setting
+from app.models.order import (
+    ORDER_NUMBER_SEQ,
+    Order,
+    OrderItem,
+    OrderStatusHistory,
+    format_order_number,
+)
 
 _seq = itertools.count(1)
 
@@ -133,3 +141,57 @@ def set_setting(db: Session, key: str, value: Any) -> Setting:
         setting.value = value
     db.flush()
     return setting
+
+
+def make_order(
+    db: Session,
+    *,
+    items: list[tuple[Product, int]] | None = None,
+    status: str = "new",
+    delivery_fee_cents: int = 200,
+    customer_name: str = "Arta Krasniqi",
+    phone: str = "+38344123456",
+    email: str | None = None,
+    city: str = "Prishtinë",
+    address: str = "Rr. Nëna Terezë 10",
+    note: str | None = None,
+    year: int = 2026,
+    **extra: Any,
+) -> Order:
+    """A consistent order: snapshots from each product's regular `price_cents`, totals computed,
+    number from `order_number_seq`, one history row (None -> status). Does NOT touch stock; that is
+    the order service's job. `items` defaults to one new product x1."""
+    if items is None:
+        items = [(make_product(db), 1)]
+    seq = db.execute(select(ORDER_NUMBER_SEQ.next_value())).scalar_one()
+    lines = [
+        OrderItem(
+            product_id=product.id,
+            product_name=product.name,
+            sku=product.sku,
+            unit_price_cents=product.price_cents,
+            quantity=qty,
+            line_total_cents=product.price_cents * qty,
+        )
+        for product, qty in items
+    ]
+    subtotal = sum(line.line_total_cents for line in lines)
+    order = Order(
+        order_number=format_order_number(year, seq),
+        status=status,
+        customer_name=customer_name,
+        phone=phone,
+        email=email,
+        city=city,
+        address=address,
+        note=note,
+        subtotal_cents=subtotal,
+        delivery_fee_cents=delivery_fee_cents,
+        total_cents=subtotal + delivery_fee_cents,
+        items=lines,
+        history=[OrderStatusHistory(from_status=None, to_status=status)],
+        **extra,
+    )
+    db.add(order)
+    db.flush()
+    return order
