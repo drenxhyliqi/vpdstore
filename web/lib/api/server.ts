@@ -15,7 +15,12 @@ import {
   mapPublicSettings,
   type HomeData,
 } from "./mappers";
-import { DEFAULT_PAGE_SIZE, DEFAULT_SORT, toProductSearchParams } from "./query";
+import {
+  DEFAULT_PAGE_SIZE,
+  DEFAULT_SORT,
+  OFFERS_DEFAULT_SORT,
+  toProductSearchParams,
+} from "./query";
 import type {
   ApiCategory,
   ApiHome,
@@ -146,4 +151,23 @@ export const getCategoryFirstPage = cache(async (slug: string): Promise<ProductP
     true,
   );
   return page ? mapProductPage(page) : null;
+});
+
+/**
+ * Page 1 of the offers page: products on sale now, biggest discount first, default page size.
+ * Later pages and other sorts are browser fetches. Tags `products` (prices, sale windows) and
+ * `categories` (hiding a category hides its products).
+ */
+export const getOffersFirstPage = cache(async (): Promise<ProductPage> => {
+  const qs = toProductSearchParams({
+    onSale: true,
+    sort: OFFERS_DEFAULT_SORT,
+    page: 1,
+    pageSize: DEFAULT_PAGE_SIZE,
+  });
+  const page = await getJson<ApiPaginated<ApiProductCard>>(`/products?${qs}`, [
+    "products",
+    "categories",
+  ]);
+  return mapProductPage(page);
 });

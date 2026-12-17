@@ -10,7 +10,19 @@ export function Skeleton({ className }: { className?: string }) {
 const CARD =
   "rounded-xl bg-white shadow-[0_18px_40px_-30px_rgba(20,20,20,.35),inset_0_0_0_1px_rgba(26,26,26,.06)]";
 
-/** Section heading + product grid, matching the homepage/related grids. */
+/** Placeholder product cards (image, two name lines, price) for client-fetched product grids. */
+export function ProductCardsSkeleton({ count = 8 }: { count?: number }) {
+  return Array.from({ length: count }, (_, i) => (
+    <div key={i} className={cn(CARD, "overflow-hidden")}>
+      <Skeleton className="aspect-[4/5] w-full rounded-none" />
+      <div className="grid gap-2 px-3.5 pt-3 pb-4 sm:px-4">
+        <Skeleton className="h-4 w-[85%]" />
+        <Skeleton className="h-4 w-[55%]" />
+        <Skeleton className="mt-2 h-5 w-[40%]" />
+      </div>
+    </div>
+  ));
+}
 
 /** Cart / checkout two-column layout (list or form on the left, summary on the right). */
 export function TwoColumnSkeleton({ rows = 3 }: { rows?: number }) {

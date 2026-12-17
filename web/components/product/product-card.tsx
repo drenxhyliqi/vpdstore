@@ -21,11 +21,14 @@ const ACTION_BTN =
 export function ProductCard({
   product,
   rank,
+  sizes = "(min-width: 1024px) 15vw, (min-width: 768px) 30vw, 45vw",
   className,
 }: {
   product: ProductCardData;
   /** Best-seller position, shown as a "#1" pill. */
   rank?: number;
+  /** `sizes` for the photo; the default fits the 6-column homepage and related grids. */
+  sizes?: string;
   className?: string;
 }) {
   const off = discountPercent(product);
@@ -46,7 +49,7 @@ export function ProductCard({
             src={product.imageUrl}
             alt=""
             fill
-            sizes="(min-width: 1024px) 15vw, (min-width: 768px) 30vw, 45vw"
+            sizes={sizes}
             className="object-cover transition-transform duration-700 ease-[cubic-bezier(.16,1,.3,1)] group-hover/card:scale-[1.05]"
           />
         ) : (
