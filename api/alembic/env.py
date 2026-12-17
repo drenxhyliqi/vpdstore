@@ -12,12 +12,20 @@ from app.core.db import Base
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
-config.set_main_option("sqlalchemy.url", get_settings().database_url)
+# A URL set programmatically (tests/conftest.py points it at vpd_test) wins over DATABASE_URL.
+if not config.get_main_option("sqlalchemy.url"):
+    config.set_main_option("sqlalchemy.url", get_settings().database_url.replace("%", "%%"))
 
-# Interpret the config file for Python logging.
-# This line sets up loggers basically.
-if config.config_file_name is not None:
+# Interpret the config file for Python logging. Tests turn this off so pytest's log capture survives.
+if config.config_file_name is not None and config.attributes.get("configure_logger", True):
     fileConfig(config.config_file_name)
+
+# Objects created by hand in migrations (expression indexes) that autogenerate must not try to drop.
+MANUAL_INDEXES = {"ix_products_name_search", "ix_categories_name_search"}
+
+
+def include_object(object, name, type_, reflected, compare_to):  # noqa: A002 (Alembic's signature)
+    return not (type_ == "index" and name in MANUAL_INDEXES)
 
 # add your model's MetaData object here
 # for 'autogenerate' support
@@ -47,6 +55,7 @@ def run_migrations_offline() -> None:
     context.configure(
         url=url,
         target_metadata=target_metadata,
+        include_object=include_object,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )
@@ -70,7 +79,9 @@ def run_migrations_online() -> None:
 
     with connectable.connect() as connection:
         context.configure(
-            connection=connection, target_metadata=target_metadata
+            connection=connection,
+            target_metadata=target_metadata,
+            include_object=include_object,
         )
 
         with context.begin_transaction():
