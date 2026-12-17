@@ -1,3 +1,5 @@
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -69,3 +71,70 @@ def test_suggest_min_length(client: TestClient, catalogue, q: str) -> None:
 def test_products_q_uses_the_same_search(client: TestClient, catalogue) -> None:
     r = client.get("/api/v1/products", params={"q": "peme"})
     assert [p["slug"] for p in r.json()["items"]] == ["pjate"]
+
+
+# --- /products?sort=relevance ----------------------------------------------------------------------
+
+PRODUCTS = "/api/v1/products"
+T0 = datetime(2026, 12, 1, tzinfo=UTC)
+
+
+def _slugs(response) -> list[str]:
+    assert response.status_code == 200, response.text
+    return [p["slug"] for p in response.json()["items"]]
+
+
+@pytest.fixture
+def ranked(db: Session) -> None:
+    # Created best-match first, so newest and id desc both give the reverse of relevance.
+    cat = make_category(db)
+    make_product(db, category=cat, slug="prefix", name="Blender Nexser 1,5 L", created_at=T0)
+    make_product(db, category=cat, slug="word", name="Mulli dhe blender dore", created_at=T0 + timedelta(hours=1))
+    make_product(db, category=cat, slug="fuzzy", name="Blendr portativ", created_at=T0 + timedelta(hours=2))
+    make_product(db, category=cat, slug="other", name="Tenxhere qelqi", created_at=T0 + timedelta(hours=3))
+
+
+def test_relevance_prefix_then_word_then_fuzzy(client: TestClient, ranked) -> None:
+    r = client.get(PRODUCTS, params={"q": "blender", "sort": "relevance"})
+    assert _slugs(r) == ["prefix", "word", "fuzzy"]
+    assert _slugs(client.get(PRODUCTS, params={"q": "blender"})) == ["fuzzy", "word", "prefix"]  # newest
+
+
+def test_relevance_without_q_equals_newest(client: TestClient, ranked) -> None:
+    newest = _slugs(client.get(PRODUCTS, params={"sort": "newest"}))
+    assert newest == ["other", "fuzzy", "word", "prefix"]
+    assert _slugs(client.get(PRODUCTS, params={"sort": "relevance"})) == newest
+    assert _slugs(client.get(PRODUCTS, params={"sort": "relevance", "q": "  "})) == newest
+
+
+def test_default_sort_with_q_is_still_newest(client: TestClient, ranked) -> None:
+    assert _slugs(client.get(PRODUCTS, params={"q": "blender"})) == _slugs(
+        client.get(PRODUCTS, params={"q": "blender", "sort": "newest"})
+    )
+
+
+def test_relevance_pagination_is_stable(db: Session, client: TestClient) -> None:
+    cat = make_category(db)
+    for i in range(7):  # equal rank, so only the id tie-break orders them
+        make_product(db, category=cat, slug=f"gote-{i}", name="Gotë uji", created_at=T0)
+    make_product(db, category=cat, slug="set-gote", name="Set gotë vere", created_at=T0)
+    params = {"q": "gote", "sort": "relevance"}
+    whole = _slugs(client.get(PRODUCTS, params={**params, "page_size": 48}))
+    pages = [
+        client.get(PRODUCTS, params={**params, "page_size": 3, "page": n}).json() for n in (1, 2, 3)
+    ]
+    paged = [p["slug"] for page in pages for p in page["items"]]
+    assert paged == whole and len(set(paged)) == 8
+    assert all(page["total"] == 8 for page in pages)
+    assert whole[:7] == [f"gote-{i}" for i in reversed(range(7))] and whole[-1] == "set-gote"
+
+
+def test_relevance_query_count(db: Session, client: TestClient, count_queries) -> None:
+    cat = make_category(db)
+    for i in range(30):
+        make_product(db, category=cat, name=f"Gotë uji {i}", images=3)
+    with count_queries() as counter:
+        r = client.get(PRODUCTS, params={"q": "gote", "sort": "relevance", "page_size": 24})
+    assert r.status_code == 200 and len(r.json()["items"]) == 24
+    # categories + products page + count + images
+    assert 3 <= counter.count <= 4, counter.count
