@@ -1,4 +1,4 @@
-# VPD Store API contract — v1.3 (2026-12-17)
+# VPD Store API contract — v1.4 (2026-12-17)
 
 Single source of truth for request/response shapes between `api/` and `web/`. Only the orchestrator
 edits this file; agents propose changes in their reports. Any change after v1 bumps the version
@@ -20,9 +20,29 @@ the built storefront and change only with a matching frontend change.
 - `sale_price_cents` is `null` unless the sale window is active **now** (the API decides).
   Discount % is not sent; the frontend computes it with `discountPercent()`.
 - Lists: `{ "items": [...], "total": int, "page": int, "page_size": int }`. `page_size` max 48.
-- Errors: `{ "detail": str, "code": str }` with `code` in `not_found`, `out_of_stock`,
-  `price_changed`, `rate_limited`, `invalid_status_transition`, `unauthorized`, `forbidden`.
-  Validation errors keep FastAPI's default 422 body.
+- Errors (every non-2xx response except 422 validation):
+  ```json
+  { "detail": "Albanian, safe to show the customer", "code": "out_of_stock",
+    "extra": { "product_ids": [3, 7] } }
+  ```
+  `detail` and `code` are always present; `extra` is present only when the code defines it.
+  The API raises one shared exception, `ApiError(status, code, detail, extra=None)`
+  (`api/app/core/errors.py`), turned into this body by one handler registered in `main.py`;
+  routers and services never build error `JSONResponse`s by hand. Codes:
+
+  | code | status | `extra` |
+  |---|---|---|
+  | `not_found` | 404 | — |
+  | `out_of_stock` | 409 | `{ "product_ids": [int] }` |
+  | `price_changed` | 409 | `{ "product_ids": [int] }` |
+  | `rate_limited` | 429 | — (plus a `Retry-After` header) |
+  | `invalid_status_transition` | 409 | `{ "from": str, "to": str }` |
+  | `unauthorized` | 401 | — |
+  | `forbidden` | 403 | — |
+
+  New codes are added to this table first. Unhandled exceptions return 500
+  `{ "detail": "Ndodhi një gabim. Provoni përsëri.", "code": "internal_error" }` and are logged;
+  stack traces never reach the client. Validation errors keep FastAPI's default 422 body.
 - Public GET responses send `Cache-Control: public, max-age=60` (the browser→API calls from search
   and filters benefit; Next's own cache is controlled by `next.revalidate`/tags).
 
@@ -55,7 +75,7 @@ when empty, never `null`.
 | Method | Path | Response |
 |---|---|---|
 | GET | `/categories` | `Category[]` tree, active only |
-| GET | `/products?category=&q=&on_sale=&in_stock=&brand=&min_price=&max_price=&sort=&page=&page_size=` | list of `ProductCard`; `sort` ∈ `newest`, `price_asc`, `price_desc`, `best_selling`, `discount` |
+| GET | `/products?category=&q=&on_sale=&in_stock=&brand=&min_price=&max_price=&sort=&page=&page_size=` | list of `ProductCard`; `sort` ∈ `newest`, `price_asc`, `price_desc`, `best_selling`, `discount`, `relevance` |
 | GET | `/products/{slug}` | `ProductDetail` or 404 |
 | GET | `/products/slugs` | `[{ "slug", "updated_at" }]` for `generateStaticParams` and the sitemap |
 | GET | `/home` | `{ "banners": Banner[], "sale": ProductCard[], "newest": ProductCard[], "best_selling": ProductCard[], "top_categories": Category[] }` (max 12 products each) |
@@ -65,6 +85,9 @@ when empty, never `null`.
 `/products` details: `min_price`/`max_price` are integer **cents** compared with the effective
 price (sale price while the sale is active). Defaults: `sort=newest`, `page=1`, `page_size=24`
 (clients send them explicitly anyway). An unknown or inactive `category` slug → 404 `not_found`.
+`sort=relevance` (for `/kerko`) orders by the same ranking as `/search/suggest`: name starts with
+the query, then a word starts with it, then trigram word similarity, then `id`. Without `q` it
+behaves exactly like `newest` (no error). The default sort stays `newest`.
 Nullable: `brand`, `image_url`, `image_url_2`, image `alt`, `short_description`, `sale_ends_at`.
 `ProductDetail.category` is never null.
 
@@ -141,6 +164,7 @@ D3 banners from DB, promos/brands/featured tiles stay in `web/lib/` · D4 `short
 `features` JSONB · D5 honeypot fake success.
 
 ## Changelog
+- v1.4: shared error body with optional `extra`, code table, `internal_error`; `sort=relevance`.
 - v1.1: dev seed may use site-relative `web/public` image paths.
 - v1.3: /products price units, defaults, unknown category 404, nullability; phone rule matches checkout; client lives in `web/lib/api/`.
 - v1.2: Banner gains `layout`, `eyebrow`, `image_focus`, `tone` to match the built hero slider.
