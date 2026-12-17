@@ -1,4 +1,4 @@
-# VPD Store API contract — v1 (frozen 2026-12-17)
+# VPD Store API contract — v1.1 (2026-12-17)
 
 Single source of truth for request/response shapes between `api/` and `web/`. Only the orchestrator
 edits this file; agents propose changes in their reports. Any change after v1 bumps the version
@@ -11,7 +11,10 @@ the built storefront and change only with a matching frontend change.
 - Money: integer cents, keys end in `_cents`. Never floats, never formatted strings.
 - Times: ISO 8601 UTC strings.
 - Image URLs: full `https://res.cloudinary.com/<cloud>/image/upload/...` URLs, or `null` (the
-  frontend shows its placeholder). The API never sends transformed URLs; `web/lib/image-loader.ts`
+  frontend shows its placeholder).
+  Exception, development only: the seed script may store site-relative paths to the existing
+  pre-sized files in `web/public` (`/demo-products/...`, `/hero/...`), which the loader serves
+  as-is. Production data is always Cloudinary. The API never sends transformed URLs; `web/lib/image-loader.ts`
   adds the transformation per rendered width.
 - Public endpoints need no cookie; browser calls to them use the default `credentials`.
 - `sale_price_cents` is `null` unless the sale window is active **now** (the API decides).
@@ -117,3 +120,6 @@ Every write triggers revalidation of the affected cache tags (see CLAUDE.md).
 D1 no Next.js middleware · D2 category page 1 is ISR, filters/sort/pages via browser → API ·
 D3 banners from DB, promos/brands/featured tiles stay in `web/lib/` · D4 `short_description` +
 `features` JSONB · D5 honeypot fake success.
+
+## Changelog
+- v1.1: dev seed may use site-relative `web/public` image paths.

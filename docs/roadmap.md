@@ -26,7 +26,7 @@ the ownership table in `CLAUDE.md`. "∥" = can run in parallel (separate worktr
 ## Wave 2 — Storefront on real data (Phase 2) ∥ Commerce API (Phase 3 backend)
 | # | Task | Agent | Depends on |
 |---|---|---|---|
-| 2.1 | Home, product page, header categories, footer/settings from the API (ISR + tags); delete demo files | frontend | 1.3–1.5 |
+| 2.1 | Home, product page, header categories, footer/settings from the API (ISR + tags); delete demo data modules (keep `web/public/demo-products/` for the dev seed until real products exist) | frontend | 1.3–1.5 |
 | 2.2 | `/kategoria/[...slug]` (ISR page 1, client-side filters/sort/pages), `/kerko`, typeahead, `/ofertat` | frontend | 2.1 |
 | 2.3 ∥ | `POST /cart/quote`, `POST /orders` (row locks, rate limit, honeypot), transition service, race tests | commerce | 1.6 |
 | 2.4 | Resend emails + Albanian templates | commerce | 2.3 |
