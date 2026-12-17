@@ -7,7 +7,13 @@ from sqlalchemy.orm import Session
 from app.core.db import get_db
 from app.core.errors import not_found
 from app.core.http import public_cache
-from app.core.inputs import is_valid_slug, page_query, price_query, text_query
+from app.core.inputs import (
+    CATEGORY_SLUG_MAX_LENGTH,
+    is_valid_slug,
+    page_query,
+    price_query,
+    text_query,
+)
 from app.schemas.catalog import Page, ProductCard, ProductDetail, ProductSlug, ProductSort
 from app.services.catalog import (
     ProductQuery,
@@ -28,7 +34,7 @@ NOT_FOUND = {404: {"description": '`{ "detail": str, "code": "not_found" }`'}}
 def products(
     db: Db,
     now: Now,
-    category: Annotated[str | None, text_query(140, description="Category slug; includes subcategories")] = None,
+    category: Annotated[str | None, text_query(CATEGORY_SLUG_MAX_LENGTH, description="Category slug; includes subcategories")] = None,
     q: Annotated[str | None, text_query(200)] = None,
     on_sale: bool = False,
     in_stock: bool = False,

@@ -1,11 +1,13 @@
-"""Input limits (docs/api-contract.md v1.6, "Input limits"): bad input is a 422 or 404, never a 500,
+"""Input limits (docs/api-contract.md v1.7, "Input limits"): bad input is a 422 or 404, never a 500,
 and a malformed `{slug}` is answered without touching the database."""
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy.orm import Session
 
-from app.core.inputs import is_valid_slug
+from app.core.inputs import CATEGORY_SLUG_MAX_LENGTH, SLUG_MAX_LENGTH, is_valid_slug
+from app.schemas.catalog import CategorySlugStr, SlugStr
 from app.main import app
 from tests.factories import make_product
 
@@ -115,3 +117,45 @@ def test_longest_valid_slug_is_looked_up(db: Session, client: TestClient) -> Non
 )  # fmt: skip
 def test_is_valid_slug(value: str, valid: bool) -> None:
     assert is_valid_slug(value) is valid
+
+
+def test_slug_limits_match_the_columns() -> None:
+    assert (SLUG_MAX_LENGTH, CATEGORY_SLUG_MAX_LENGTH) == (220, 140)
+
+
+@pytest.mark.parametrize(
+    ("slug_type", "limit"), [(SlugStr, 220), (CategorySlugStr, 140)], ids=["product", "category"]
+)
+def test_slug_input_types_cap_length(slug_type: object, limit: int) -> None:
+    adapter = TypeAdapter(slug_type)
+    assert adapter.validate_python("a" * limit) == "a" * limit
+    with pytest.raises(ValidationError):
+        adapter.validate_python("a" * (limit + 1))
+
+
+def test_category_slug_of_141_chars_is_rejected(raw_client: TestClient) -> None:
+    assert not is_valid_slug("a" * 141, CATEGORY_SLUG_MAX_LENGTH)
+    assert is_valid_slug("a" * 140, CATEGORY_SLUG_MAX_LENGTH)
+    r = raw_client.get(f"{API}/products", params={"category": "a" * 141})
+    assert r.status_code == 422
+
+
+def test_product_slug_of_221_chars_is_404(raw_client: TestClient) -> None:
+    r = raw_client.get(f"{API}/products/{'a' * 221}")
+    assert r.status_code == 404
+    assert r.json() == {"detail": "Produkti nuk u gjet.", "code": "not_found"}
+
+
+@pytest.mark.parametrize("path", [f"{API}/products", f"{API}/search/suggest"])
+@pytest.mark.parametrize("q", ["çajnik\tqelqi", "çajnik\nqelqi", "çajnik\r\nqelqi"])
+def test_search_rejects_tab_and_newline(raw_client: TestClient, path: str, q: str) -> None:
+    assert raw_client.get(path, params={"q": q}).status_code == 422
+
+
+def test_search_accepts_inner_spaces(db: Session, client: TestClient) -> None:
+    make_product(db, slug="cajnik-qelqi", name="Çajnik qelqi me filtër")
+    r = client.get(f"{API}/products", params={"q": "çajnik qelqi"})
+    assert r.status_code == 200 and r.json()["total"] == 1
+    r = client.get(f"{API}/search/suggest", params={"q": "cajnik qelqi"})
+    assert r.status_code == 200
+    assert [p["slug"] for p in r.json()["products"]] == ["cajnik-qelqi"]
