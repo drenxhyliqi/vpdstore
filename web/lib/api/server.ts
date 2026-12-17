@@ -130,7 +130,8 @@ export const getProductSlugs = cache(async (): Promise<{ slug: string; updatedAt
 /**
  * Page 1 of a category with the default sort and page size: the only listing rendered on the
  * server (decision D2). Filters, sorting and later pages are browser fetches (`listProducts` in
- * `./browser`) with the same defaults from `./query`. Returns null on 404.
+ * `./browser`) with the same defaults from `./query`. Returns null on 404. Also tagged
+ * `categories`: deactivating or moving a subcategory changes its ancestors' listings.
  */
 export const getCategoryFirstPage = cache(async (slug: string): Promise<ProductPage | null> => {
   const qs = toProductSearchParams({
@@ -141,7 +142,7 @@ export const getCategoryFirstPage = cache(async (slug: string): Promise<ProductP
   });
   const page = await getJson<ApiPaginated<ApiProductCard>>(
     `/products?${qs}`,
-    [`category:${slug}`, "products"],
+    [`category:${slug}`, "products", "categories"],
     true,
   );
   return page ? mapProductPage(page) : null;
