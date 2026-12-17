@@ -3,53 +3,14 @@ import { z } from "zod";
 import { errorFromResponse } from "@/lib/api/errors";
 import type { CartItem } from "@/lib/cart-store";
 
-/** Kosovo municipalities for the city select. TODO: load from `GET /settings/public` (admin-editable). */
-export const deliveryCities = [
-  "Prishtinë",
-  "Prizren",
-  "Pejë",
-  "Gjakovë",
-  "Ferizaj",
-  "Gjilan",
-  "Mitrovicë",
-  "Podujevë",
-  "Vushtrri",
-  "Suharekë",
-  "Rahovec",
-  "Drenas",
-  "Lipjan",
-  "Malishevë",
-  "Kamenicë",
-  "Viti",
-  "Deçan",
-  "Istog",
-  "Klinë",
-  "Skënderaj",
-  "Dragash",
-  "Fushë Kosovë",
-  "Kaçanik",
-  "Shtime",
-  "Obiliq",
-  "Novobërdë",
-  "Junik",
-  "Mamushë",
-  "Hani i Elezit",
-  "Graçanicë",
-  "Shtërpcë",
-  "Ranillug",
-  "Kllokot",
-  "Partesh",
-  "Mitrovicë e Veriut",
-  "Zveçan",
-  "Zubin Potok",
-  "Leposaviq",
-].sort((a, b) => a.localeCompare(b, "sq"));
-
 /** Strip spaces, dashes, dots and brackets so "044 123-456" and "+383 44 123 456" compare equal. */
 const digitsOnly = (v: string) => v.replace(/[\s\-.()/]/g, "");
 
-/** Kosovo mobile (04x) or landline (02x/03x), local or international form. */
-const PHONE_RE = /^(?:\+383|00383|0)(?:4[3-9]\d{6}|[23]\d{7})$/;
+/**
+ * Kosovo mobile (043–049) or landline (02x/03x), prefixed `0`, `+383` or `00383`. Must stay the
+ * same rule as `_PHONE_RE` in `api/app/schemas/order.py` (contract: POST /orders, 422).
+ */
+export const PHONE_RE = /^(?:\+383|00383|0)(?:4[3-9]\d{6}|[23]\d{7})$/;
 
 export const contactSchema = z.object({
   fullName: z
@@ -72,26 +33,25 @@ export const contactSchema = z.object({
   ]),
 });
 
-export const deliverySchema = z.object({
-  city: z
-    .string()
-    .refine((v) => deliveryCities.includes(v), "Zgjidhni qytetin."),
-  address: z
-    .string()
-    .trim()
-    .min(5, "Shkruani adresën: rrugën, numrin ose fshatin.")
-    .max(250, "Adresa është shumë e gjatë."),
-  note: z.string().trim().max(500, "Shënimi është shumë i gjatë."),
-});
+/** `cities` is `delivery_cities` from `GET /settings/public`; the API validates the same list. */
+const deliverySchemaFor = (cities: readonly string[]) =>
+  z.object({
+    city: z.string().refine((v) => cities.includes(v), "Zgjidhni qytetin."),
+    address: z
+      .string()
+      .trim()
+      .min(5, "Shkruani adresën: rrugën, numrin ose fshatin.")
+      .max(250, "Adresa është shumë e gjatë."),
+    note: z.string().trim().max(500, "Shënimi është shumë i gjatë."),
+  });
 
-export const checkoutSchema = contactSchema
-  .extend(deliverySchema.shape)
-  .extend({
-    /** Honeypot: hidden from people, bots fill it. The server rejects orders where it's set. */
+export const checkoutSchemaFor = (cities: readonly string[]) =>
+  contactSchema.extend(deliverySchemaFor(cities).shape).extend({
+    /** Honeypot: hidden from people, bots fill it. The server never creates an order when it's set. */
     website: z.string(),
   });
 
-export type CheckoutValues = z.infer<typeof checkoutSchema>;
+export type CheckoutValues = z.infer<ReturnType<typeof checkoutSchemaFor>>;
 
 export const emptyCheckout: CheckoutValues = {
   fullName: "",
@@ -113,7 +73,8 @@ export const CHECKOUT_STEPS = [
   fields: readonly (keyof CheckoutValues)[];
 }[];
 
-export type PlacedOrder = { orderNumber: string; demo: boolean };
+/** `totalCents` is the server's total from the 201 body (null if it was missing). */
+export type PlacedOrder = { orderNumber: string; totalCents: number | null };
 
 /**
  * Why an order failed, for the wizard. `unknown_outcome` means the order may or may not exist
@@ -125,19 +86,31 @@ export type OrderErrorKind =
   | "cart_changed"
   | "idempotency_conflict"
   | "rate_limited"
+  | "invalid"
   | "unavailable"
   | "failed";
+
+/** Form fields the API can reject (422 `loc[1]`), with the message shown under each. */
+export type OrderFieldErrors = Partial<Record<keyof CheckoutValues, string>>;
 
 export class OrderError extends Error {
   readonly kind: OrderErrorKind;
   /** `out_of_stock` / `price_changed`: the cart lines the server named (`extra.product_ids`). */
   readonly productIds: number[];
+  /** 422: the fields the server rejected. */
+  readonly fields: OrderFieldErrors;
 
-  constructor(message: string, kind: OrderErrorKind, productIds: number[] = []) {
+  constructor(
+    message: string,
+    kind: OrderErrorKind,
+    productIds: number[] = [],
+    fields: OrderFieldErrors = {},
+  ) {
     super(message);
     this.name = "OrderError";
     this.kind = kind;
     this.productIds = productIds;
+    this.fields = fields;
   }
 }
 
@@ -145,14 +118,46 @@ const ORDER_MESSAGES = {
   unknown_outcome:
     "Nuk jemi të sigurt nëse porosia juaj u regjistrua. Mos e bëni porosinë nga e para: shtypni sërish «Konfirmo porosinë» (porosia nuk regjistrohet dy herë) ose na telefononi:",
   cart_changed:
-    "Disa produkte nuk janë më në stok ose çmimi ka ndryshuar. Kontrolloni shportën.",
+    "Disa produkte nuk janë më në stok në sasinë e kërkuar. E përditësuam porosinë; kontrollojeni dhe konfirmoni përsëri.",
   idempotency_conflict:
-    "Të dhënat e porosisë ndryshuan pas tentimit të mëparshëm. Kontrolloni shportën dhe të dhënat, pastaj konfirmoni përsëri. Nëse mendoni se porosia është dërguar tashmë, na telefononi:",
+    "Ka shumë gjasa që porosia juaj të jetë regjistruar tashmë. Mos e dërgoni përsëri. Na telefononi për ta konfirmuar:",
   rate_limited: "Shumë tentime. Provoni përsëri pas një minute.",
+  invalid:
+    "Disa të dhëna nuk u pranuan. Kontrolloni fushat e shënuara dhe provoni përsëri.",
   unavailable: "Porositë online nuk janë aktive ende. Na telefononi për të porositur.",
   failed:
     "Porosia nuk u dërgua. Kontrolloni internetin dhe provoni përsëri, ose na telefononi.",
 } as const satisfies Record<OrderErrorKind, string>;
+
+/** 422 `loc[1]` (API field) → form field and the Albanian message shown under it. */
+const API_FIELDS: Record<string, [keyof CheckoutValues, string]> = {
+  full_name: ["fullName", "Kontrolloni emrin dhe mbiemrin."],
+  phone: ["phone", "Numri nuk duket i saktë, p.sh. 044 123 456."],
+  email: ["email", "Email-i nuk duket i saktë."],
+  city: ["city", "Nuk dërgojmë në këtë qytet. Zgjidhni një qytet nga lista."],
+  address: ["address", "Kontrolloni adresën: rrugën, numrin ose fshatin."],
+  note: ["note", "Shënimi përmban shenja që nuk pranohen ose është shumë i gjatë."],
+};
+
+/** Reads FastAPI's 422 list (`[{ loc: ["body", "phone"], ... }]`) into form field errors. */
+function fieldErrorsFrom(detail: unknown): OrderFieldErrors {
+  const fields: OrderFieldErrors = {};
+  if (!Array.isArray(detail)) return fields;
+  for (const entry of detail) {
+    const loc: unknown = entry && typeof entry === "object" ? (entry as { loc?: unknown }).loc : null;
+    if (!Array.isArray(loc) || loc[0] !== "body" || typeof loc[1] !== "string") continue;
+    const mapped = API_FIELDS[loc[1]];
+    if (mapped && !fields[mapped[0]]) fields[mapped[0]] = mapped[1];
+  }
+  return fields;
+}
+
+/** `Retry-After` in whole seconds, if the response carried a readable one. */
+function retryAfterSeconds(res: Response): number | null {
+  const raw = res.headers.get("Retry-After");
+  const n = raw && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : NaN;
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
 
 const orderError = (kind: OrderErrorKind, productIds?: number[]) =>
   new OrderError(ORDER_MESSAGES[kind], kind, productIds);
@@ -259,11 +264,9 @@ export async function placeOrder(
     items: items.map((i) => ({ product_id: i.productId, quantity: i.qty })),
   };
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
-  if (!apiUrl && process.env.NODE_ENV === "production") {
-    // No orders server configured for this deployment yet: never fake an order in production.
-    throw orderError("unavailable");
-  }
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "");
+  // No orders server configured: never pretend an order was placed.
+  if (!apiUrl) throw orderError("unavailable");
 
   const payload = JSON.stringify(body);
   const idempotencyKey = idempotencyKeyFor(items);
@@ -282,17 +285,6 @@ export async function placeOrder(
     res = null;
   }
 
-  // TODO(task 2.3): remove once `POST /orders` exists. Development only, so the wizard can be
-  // tried end to end; production never fakes an order. A 5xx never gets here.
-  if (
-    process.env.NODE_ENV !== "production" &&
-    (res === null || res.status === 404)
-  ) {
-    clearOrderAttempt();
-    const n = Math.floor(Math.random() * 900000) + 100000;
-    return { orderNumber: `VPD-${new Date().getFullYear()}-${n}`, demo: true };
-  }
-
   // Network error or timeout: the request may have reached the server.
   if (res === null) throw orderError("unknown_outcome");
 
@@ -303,13 +295,16 @@ export async function placeOrder(
     } catch {
       // Cut off while reading: the order probably exists; resubmitting returns it.
     }
-    const orderNumber =
-      data && typeof data === "object" && "order_number" in data
-        ? (data as { order_number: unknown }).order_number
-        : null;
+    const record =
+      data && typeof data === "object" ? (data as Record<string, unknown>) : {};
+    const orderNumber = record.order_number;
     if (typeof orderNumber !== "string" || !orderNumber) throw orderError("unknown_outcome");
+    const total = record.total_cents;
     clearOrderAttempt();
-    return { orderNumber, demo: false };
+    return {
+      orderNumber,
+      totalCents: Number.isSafeInteger(total) ? (total as number) : null,
+    };
   }
 
   const err = await errorFromResponse(res, "/orders");
@@ -321,6 +316,21 @@ export async function placeOrder(
     }
     throw orderError("cart_changed", err.extra?.productIds ?? []);
   }
-  if (err.status === 429) throw orderError("rate_limited");
+  if (err.status === 429) {
+    // Only readable if the API lists Retry-After in Access-Control-Expose-Headers.
+    const seconds = retryAfterSeconds(res);
+    throw new OrderError(
+      seconds
+        ? `Shumë tentime. Provoni përsëri pas ${seconds} sekondash.`
+        : ORDER_MESSAGES.rate_limited,
+      "rate_limited",
+    );
+  }
+  if (err.status === 422) {
+    const fields = fieldErrorsFrom(err.detail);
+    if (Object.keys(fields).length > 0) {
+      throw new OrderError(ORDER_MESSAGES.invalid, "invalid", [], fields);
+    }
+  }
   throw orderError("failed");
 }

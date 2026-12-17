@@ -2,12 +2,21 @@
 
 import { Truck } from "lucide-react";
 
-import { deliveryFor } from "@/lib/cart-store";
+import { type DeliveryRules, deliveryFor } from "@/lib/cart-store";
 import { formatPrice } from "@/lib/format";
 
-/** "Edhe X € për dërgesë falas" with a progress bar (PLAN.md §6, cart page). */
-export function FreeDelivery({ subtotalCents }: { subtotalCents: number }) {
-  const { missingForFreeCents, progress } = deliveryFor(subtotalCents);
+/**
+ * "Edhe X € për dërgesë falas" with a progress bar (PLAN.md §6, cart page). `rules` come from
+ * `useCartTotals` (settings, or the last quote's threshold).
+ */
+export function FreeDelivery({
+  subtotalCents,
+  rules,
+}: {
+  subtotalCents: number;
+  rules: DeliveryRules;
+}) {
+  const { missingForFreeCents, progress } = deliveryFor(subtotalCents, rules);
   return (
     <div className="grid gap-2">
       <p className="flex items-center gap-2 text-[13.5px] text-ink">

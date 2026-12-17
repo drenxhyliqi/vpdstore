@@ -3,6 +3,7 @@ import { CartHydrator } from "@/components/cart/cart-hydrator";
 import { AnnouncementBar } from "@/components/layout/announcement-bar";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
+import { StoreSettingsProvider } from "@/components/layout/store-settings";
 import { WishlistDrawer } from "@/components/wishlist/wishlist-drawer";
 import { getCategories, getPublicSettings } from "@/lib/api/server";
 
@@ -18,8 +19,16 @@ export default async function ShopLayout({
     getPublicSettings(),
   ]);
 
+  // Only what the cart and checkout need goes to the client.
+  const settings = {
+    phone: store.phone,
+    deliveryFeeCents: store.deliveryFeeCents,
+    freeDeliveryThresholdCents: store.freeDeliveryThresholdCents,
+    deliveryCities: store.deliveryCities,
+  };
+
   return (
-    <>
+    <StoreSettingsProvider value={settings}>
       <AnnouncementBar text={store.announcement} />
       <SiteHeader categories={categories} store={store} />
       {children}
@@ -27,6 +36,6 @@ export default async function ShopLayout({
       <CartHydrator />
       <CartDrawer />
       <WishlistDrawer />
-    </>
+    </StoreSettingsProvider>
   );
 }

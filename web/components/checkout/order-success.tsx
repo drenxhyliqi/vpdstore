@@ -10,14 +10,22 @@ import {
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
-const ORDER_RE = /^VPD-\d{4}-\d{3,8}$/;
+import { formatPrice } from "@/lib/format";
 
-/** `phone` is the store phone from `getPublicSettings()`, passed by the static page. */
+const ORDER_RE = /^VPD-\d{4}-\d{3,8}$/;
+const TOTAL_RE = /^\d{1,9}$/;
+
+/**
+ * `phone` is the store phone from `getPublicSettings()`, passed by the static page. The order
+ * number and total come from the 201 body via the query string (`?nr=…&total=…`), so a reload
+ * shows the same page; without them (opened directly) it shows the generic thank-you.
+ */
 export function OrderSuccess({ phone }: { phone: string }) {
   const params = useSearchParams();
   const raw = params.get("nr") ?? "";
   const orderNumber = ORDER_RE.test(raw) ? raw : null;
-  const demo = params.get("demo") === "1";
+  const rawTotal = params.get("total") ?? "";
+  const totalCents = TOTAL_RE.test(rawTotal) ? Number(rawTotal) : null;
 
   return (
     <div className="mx-auto grid max-w-[640px] justify-items-center gap-5 rounded-xl bg-white px-6 py-12 text-center shadow-[0_18px_40px_-30px_rgba(20,20,20,.35),inset_0_0_0_1px_rgba(26,26,26,.06)] sm:px-12">
@@ -33,6 +41,14 @@ export function OrderSuccess({ phone }: { phone: string }) {
             Numri i porosisë:{" "}
             <strong className="font-bold text-ink tabular-nums">
               {orderNumber}
+            </strong>
+          </p>
+        )}
+        {totalCents !== null && (
+          <p className="text-[15px] text-neutral-600">
+            Për të paguar në dorëzim:{" "}
+            <strong className="font-bold text-ink tabular-nums">
+              {formatPrice(totalCents)}
             </strong>
           </p>
         )}
@@ -91,13 +107,6 @@ export function OrderSuccess({ phone }: { phone: string }) {
         Vazhdo blerjen
         <ArrowRight className="size-4" aria-hidden />
       </Link>
-
-      {demo && (
-        <p className="rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] text-amber-800">
-          Vetëm në zhvillim: porosia nuk u ruajt, sepse serveri i porosive nuk
-          është ndërtuar ende.
-        </p>
-      )}
     </div>
   );
 }

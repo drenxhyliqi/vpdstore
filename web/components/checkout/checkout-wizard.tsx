@@ -15,24 +15,32 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 
-import { type CartItem, useCart, useCartHydrated } from "@/lib/cart-store";
+import { QuoteNotices } from "@/components/cart/quote-notices";
+import { useCartTotals } from "@/components/cart/use-cart-totals";
+import { useStoreSettings } from "@/components/layout/store-settings";
+import {
+  type CartItem,
+  purchasableItems,
+  useCart,
+  useCartHydrated,
+} from "@/lib/cart-store";
 import {
   CHECKOUT_STEPS,
   type CheckoutValues,
-  checkoutSchema,
-  deliveryCities,
+  checkoutSchemaFor,
   emptyCheckout,
   OrderError,
   placeOrder,
 } from "@/lib/checkout";
 import { TwoColumnSkeleton } from "@/components/skeletons/skeleton";
 import { formatPrice } from "@/lib/format";
+import { useCartQuote } from "@/lib/use-cart-quote";
 
 import { CONTROL, describe, Field } from "./field";
-import { OrderSummary, OrderSummaryMobile, orderTotal } from "./order-summary";
+import { OrderSummary, OrderSummaryMobile } from "./order-summary";
 import { StepIndicator } from "./step-indicator";
 
 const CARD =
@@ -61,6 +69,10 @@ export function CheckoutWizard({ phone }: { phone: string }) {
   const hydrated = useCartHydrated();
   const items = useCart((s) => s.items);
   const clearCart = useCart((s) => s.clear);
+  const quoteStatus = useCart((s) => s.quote.status);
+  const { deliveryCities } = useStoreSettings();
+  const { totalCents } = useCartTotals(items);
+  const requote = useCartQuote();
   const router = useRouter();
   const reduceMotion = useReducedMotion();
 
@@ -69,9 +81,16 @@ export function CheckoutWizard({ phone }: { phone: string }) {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [placed, setPlaced] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // Blocks a second submit before React re-renders the disabled button (same key either way).
+  const submitting = useRef(false);
+  const blocked = items.some((i) => i.unavailable);
 
+  const resolver = useMemo(
+    () => zodResolver(checkoutSchemaFor(deliveryCities)),
+    [deliveryCities],
+  );
   const form = useForm<CheckoutValues>({
-    resolver: zodResolver(checkoutSchema),
+    resolver,
     defaultValues: emptyCheckout,
     mode: "onTouched",
   });
@@ -81,6 +100,7 @@ export function CheckoutWizard({ phone }: { phone: string }) {
     trigger,
     getValues,
     reset,
+    setError,
     watch,
     formState,
   } = form;
@@ -96,10 +116,17 @@ export function CheckoutWizard({ phone }: { phone: string }) {
     return () => sub.unsubscribe();
   }, [reset, watch]);
 
+  // One quote when checkout opens (after the saved cart is loaded); `go` asks again on review.
+  useEffect(() => {
+    if (hydrated) void requote();
+  }, [hydrated, requote]);
+
   const go = (next: number) => {
     setDirection(next > step ? 1 : -1);
     setStep(next);
     setSubmitError(null);
+    // Fresh server prices and stock right before "Konfirmo".
+    if (next === LAST && next !== step) void requote();
     // Move focus to the new step's heading and bring the top of the wizard into view.
     requestAnimationFrame(() => {
       headingRef.current?.focus({ preventScroll: true });
@@ -118,23 +145,39 @@ export function CheckoutWizard({ phone }: { phone: string }) {
   };
 
   const onSubmit = handleSubmit(async (values) => {
+    if (submitting.current || blocked) return;
+    submitting.current = true;
     setSubmitError(null);
     try {
-      const order = await placeOrder(values, items);
+      const order = await placeOrder(values, purchasableItems(items));
       setPlaced(true);
       sessionStorage.removeItem(DRAFT_KEY);
       const qs = new URLSearchParams({ nr: order.orderNumber });
-      if (order.demo) qs.set("demo", "1");
+      if (order.totalCents !== null) qs.set("total", String(order.totalCents));
       router.replace(`/porosia/sukses?${qs.toString()}`);
       clearCart();
     } catch (e) {
       // The form keeps its values and placeOrder keeps the same Idempotency-Key, so pressing
       // "Konfirmo" again is safe. Nothing here retries on its own.
-      setSubmitError(
-        e instanceof OrderError
-          ? withProductNames(e, items)
-          : "Diçka shkoi keq. Provoni përsëri.",
-      );
+      if (!(e instanceof OrderError)) {
+        setSubmitError("Diçka shkoi keq. Provoni përsëri.");
+      } else if (e.kind === "invalid") {
+        const fields = Object.entries(e.fields) as [keyof CheckoutValues, string][];
+        const first = CHECKOUT_STEPS.findIndex((st) =>
+          fields.some(([f]) => (st.fields as readonly string[]).includes(f)),
+        );
+        if (first >= 0 && first !== step) go(first);
+        for (const [field, message] of fields) {
+          setError(field, { type: "server", message });
+        }
+        setSubmitError(e.message);
+      } else {
+        setSubmitError(withProductNames(e, items));
+        // Stock changed: fetch the server's view so the summary shows the affected lines.
+        if (e.kind === "cart_changed") void requote();
+      }
+    } finally {
+      submitting.current = false;
     }
   });
 
@@ -181,6 +224,7 @@ export function CheckoutWizard({ phone }: { phone: string }) {
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-8">
       <div className="grid min-w-0 gap-4">
         <OrderSummaryMobile items={items} />
+        <QuoteNotices />
 
         <section
           aria-labelledby="checkout-step-title"
@@ -377,7 +421,7 @@ export function CheckoutWizard({ phone }: { phone: string }) {
                           className="size-[18px] shrink-0 text-brand"
                           aria-hidden
                         />
-                        Pagesa në dorëzim: {formatPrice(orderTotal(items))}
+                        Pagesa në dorëzim: {formatPrice(totalCents)}
                       </p>
                       <p className="flex items-center gap-2 text-neutral-600">
                         <PhoneCall
@@ -451,7 +495,9 @@ export function CheckoutWizard({ phone }: { phone: string }) {
               ) : (
                 <button
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={
+                    isSubmitting || blocked || quoteStatus === "loading"
+                  }
                   className="inline-flex h-13 cursor-pointer items-center justify-center gap-2 rounded-full bg-brand px-8 py-3.5 text-[16px] font-semibold text-white transition-colors hover:bg-brand-deep disabled:cursor-wait disabled:opacity-80"
                 >
                   {isSubmitting ? (
@@ -460,7 +506,7 @@ export function CheckoutWizard({ phone }: { phone: string }) {
                       Duke dërguar…
                     </>
                   ) : (
-                    <>Konfirmo porosinë · {formatPrice(orderTotal(items))}</>
+                    <>Konfirmo porosinë · {formatPrice(totalCents)}</>
                   )}
                 </button>
               )}
