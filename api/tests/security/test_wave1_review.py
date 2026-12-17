@@ -31,7 +31,6 @@ def raw_client(client: TestClient) -> TestClient:
 # --- Finding A: the catch-all 500 runs outside CORSMiddleware --------------------------------------
 
 
-@pytest.mark.xfail(strict=True, reason="Finding A: 500 bodies carry no CORS headers (backend)")
 def test_500_response_is_readable_cross_origin() -> None:
     test_app = create_app()
 
@@ -50,14 +49,12 @@ def test_500_response_is_readable_cross_origin() -> None:
 # --- Finding B: Starlette 404/405 bodies have no `code` --------------------------------------------
 
 
-@pytest.mark.xfail(strict=True, reason="Finding B: unknown route 404 has no `code` (backend)")
 def test_unknown_route_has_contract_error_body(raw_client: TestClient) -> None:
     r = raw_client.get(f"{API}/does-not-exist")
     assert r.status_code == 404
     assert set(r.json()) >= {"detail", "code"}
 
 
-@pytest.mark.xfail(strict=True, reason="Finding B: 405 has no `code` (backend)")
 def test_method_not_allowed_has_contract_error_body(raw_client: TestClient) -> None:
     r = raw_client.delete(f"{API}/products")
     assert r.status_code == 405
@@ -68,7 +65,6 @@ def test_method_not_allowed_has_contract_error_body(raw_client: TestClient) -> N
 # --- Finding C: client input that reaches Postgres and 500s ----------------------------------------
 
 
-@pytest.mark.xfail(strict=True, reason="Finding C1: NUL byte in a text param is a 500 (backend)")
 @pytest.mark.parametrize(
     ("path", "params"),
     [
@@ -83,7 +79,6 @@ def test_nul_byte_is_a_client_error(raw_client: TestClient, path: str, params: d
     assert r.status_code < 500, r.text
 
 
-@pytest.mark.xfail(strict=True, reason="Finding C2: price filter above int4 is a 500 (backend)")
 @pytest.mark.parametrize("param", ["min_price", "max_price"])
 @pytest.mark.parametrize("value", [2_147_483_648, 10**20])
 def test_price_filter_overflow_is_a_client_error(
@@ -93,10 +88,13 @@ def test_price_filter_overflow_is_a_client_error(
     assert r.status_code == 422, r.text
 
 
-def test_price_filter_at_int4_max_is_fine(db: Session, client: TestClient) -> None:
+def test_price_filter_at_the_contract_cap_is_fine(db: Session, client: TestClient) -> None:
+    # Contract v1.6 caps min_price/max_price at 100 000 000 cents (was: int4 max, 2 147 483 647).
     make_product(db, price_cents=1000)
-    r = client.get(f"{API}/products", params={"max_price": 2_147_483_647})
+    r = client.get(f"{API}/products", params={"max_price": 100_000_000})
     assert r.status_code == 200 and r.json()["total"] == 1
+    r = client.get(f"{API}/products", params={"max_price": 100_000_001})
+    assert r.status_code == 422
 
 
 # --- Finding D: /products?q= cannot use the trigram index -----------------------------------------
@@ -123,9 +121,6 @@ def _explain_products_query(db: Session, q: str) -> str:
     return "\n".join(r[0] for r in rows)
 
 
-@pytest.mark.xfail(
-    strict=True, reason="Finding D: OR lower(sku) = q has no index, forcing a seq scan (backend)"
-)
 def test_products_search_uses_the_trigram_index(db: Session) -> None:
     make_product(db, name="Çajnik qelqi me filtër")
     plan = _explain_products_query(db, "cajnik")

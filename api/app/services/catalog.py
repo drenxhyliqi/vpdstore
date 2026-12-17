@@ -164,7 +164,16 @@ def load_category_index(db: Session) -> CategoryIndex:
 
 
 def _visible(index: CategoryIndex) -> list[ColumnElement[bool]]:
-    return [Product.is_active.is_(True), Product.category_id.in_(sorted(index.visible_ids))]
+    """Active products whose category is visible, written as `category_id NOT IN (hidden ids)`.
+
+    Hidden categories are few (usually none), so this list stays short and the planner sees it as
+    unselective: it keeps using the search/sort indexes instead of scanning by category id.
+    `category_id` is NOT NULL, so NOT IN is safe.
+    """
+    hidden = sorted(index.by_id.keys() - index.visible_ids)
+    if not hidden:
+        return [Product.is_active.is_(True)]
+    return [Product.is_active.is_(True), Product.category_id.not_in(hidden)]
 
 
 # --- Cards ----------------------------------------------------------------------------------------
@@ -268,8 +277,10 @@ def list_products(db: Session, params: ProductQuery, now: datetime) -> tuple[lis
 
     q = search.clean_query(params.q)
     if q:
+        # lower(sku) = lower(:q) is the exact expression of ix_products_sku_lower (migration 0004), so
+        # the planner can BitmapOr it with the name GIN index instead of scanning the table.
         filters.append(
-            or_(search.name_match(Product.name, q), func.lower(Product.sku) == q.lower())
+            or_(search.name_match(Product.name, q), func.lower(Product.sku) == func.lower(q))
         )
     if params.on_sale:
         filters.append(sale_active_clause(now))

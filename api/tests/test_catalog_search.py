@@ -138,3 +138,17 @@ def test_relevance_query_count(db: Session, client: TestClient, count_queries) -
     assert r.status_code == 200 and len(r.json()["items"]) == 24
     # categories + products page + count + images
     assert 3 <= counter.count <= 4, counter.count
+
+
+def test_products_q_plan_uses_name_and_sku_indexes_with_hidden_category(db: Session) -> None:
+    """`/products?q=` = BitmapOr of the name GIN index and ix_products_sku_lower (migration 0004),
+    also when a category is hidden (visibility is `category_id NOT IN (hidden)`, never a long IN
+    list that would steer the planner to the category index)."""
+    from tests.security.test_wave1_review import _explain_products_query
+
+    make_category(db, is_active=False)
+    make_product(db, name="Çajnik qelqi me filtër", sku="VPD-1010")
+    plan = _explain_products_query(db, "VPD-1010")
+    assert "BitmapOr" in plan, plan
+    assert "ix_products_name_search" in plan and "ix_products_sku_lower" in plan, plan
+    assert "Seq Scan" not in plan, plan

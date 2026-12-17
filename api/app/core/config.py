@@ -5,13 +5,15 @@ from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_JWT_SECRET = "change-me"
+# The docker-compose dev database. Production must set its own DATABASE_URL.
+DEFAULT_DATABASE_URL = "postgresql+psycopg://vpd:vpd@localhost:55432/vpd"
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     env: Literal["development", "test", "production"] = "development"
-    database_url: str = "postgresql+psycopg://vpd:vpd@localhost:55432/vpd"
+    database_url: str = DEFAULT_DATABASE_URL
     # Comma-separated list of exact storefront origins allowed by CORS (with credentials), e.g.
     # "https://www.example.com,https://example.com". Never add Vercel preview URLs in production.
     web_origin: str = "http://localhost:3000"
@@ -33,6 +35,8 @@ class Settings(BaseSettings):
             insecure = [o for o in self.cors_origins if not o.startswith("https://")]
             if insecure or not self.cors_origins:
                 raise ValueError("WEB_ORIGIN must list only https:// origins in production")
+            if self.database_url == DEFAULT_DATABASE_URL:
+                raise ValueError("DATABASE_URL must be set to the production database in production")
         return self
 
 

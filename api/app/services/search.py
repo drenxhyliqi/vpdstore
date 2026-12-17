@@ -25,7 +25,9 @@ def _escape_like(value: str) -> str:
 
 
 def _contains(column: InstrumentedAttribute[str], text: str) -> ColumnElement[bool]:
-    pattern = func.concat("%", normalized(literal(_escape_like(text))), "%")
+    # `||`, not concat(): textcat and f_unaccent are IMMUTABLE, so the planner folds the pattern to
+    # a constant and can estimate the trigram index; concat() is only STABLE.
+    pattern = literal("%").op("||")(normalized(literal(_escape_like(text)))).op("||")(literal("%"))
     return normalized(column).like(pattern, escape="\\")
 
 

@@ -16,6 +16,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
+from app.core.inputs import SLUG_SQL_PATTERN
 from app.models.category import Category
 
 
@@ -41,6 +42,8 @@ class Product(Base):
             name="sale_window_order",
         ),
         CheckConstraint("jsonb_typeof(features) = 'array'", name="features_is_array"),
+        # Slugs end up in URLs and cache tags (`product:<slug>`); migration 0004.
+        CheckConstraint(f"slug ~ '{SLUG_SQL_PATTERN}'", name="slug_format"),
         # Listing orders, restricted to what the storefront can show.
         Index(
             "ix_products_active_newest",
@@ -54,7 +57,8 @@ class Product(Base):
             text("id DESC"),
             postgresql_where=text("is_active"),
         ),
-        # ix_products_name_search (GIN trigram on f_unaccent(lower(name))) lives in migration 0002.
+        # ix_products_name_search (GIN trigram on f_unaccent(lower(name))) lives in migration 0002,
+        # ix_products_sku_lower (btree on lower(sku), for `q` = SKU) in migration 0004.
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

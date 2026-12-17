@@ -4,6 +4,7 @@ from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, func, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
+from app.core.inputs import SLUG_SQL_PATTERN
 
 # The `CategoryIcon` set in web/lib/site.ts.
 CATEGORY_ICONS = ("kitchen", "home", "garden", "decor", "care", "appliances")
@@ -17,6 +18,7 @@ class Category(Base):
             name="icon_allowed",
         ),
         CheckConstraint("parent_id IS NULL OR parent_id <> id", name="not_own_parent"),
+        CheckConstraint(f"slug ~ '{SLUG_SQL_PATTERN}'", name="slug_format"),  # migration 0004
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
