@@ -126,6 +126,10 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    /* iPhone Safari only honours the sideways lock on the root element, not on body alone. */
+    overflow-x: clip;
+  }
   body {
     @apply bg-background text-foreground;
     /* Nothing may push the page sideways on phones (a 1px overflow lets it pan and look off-centre).
