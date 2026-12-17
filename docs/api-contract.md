@@ -55,7 +55,7 @@ the built storefront and change only with a matching frontend change.
   browser can always read the body (a 500 must never look like a network failure).
 - CORS: origins from `WEB_ORIGIN` only, with credentials. Allowed methods
   `GET, POST, PUT, PATCH, DELETE, OPTIONS`; allowed request headers `Content-Type`,
-  `Idempotency-Key`, `X-Requested-With`. Nothing else.
+  `Idempotency-Key`, `X-Requested-With`. Nothing else. Exposed response headers: `Retry-After` (read by checkout on 429).
 - Input limits (violations → 422 unless noted): text query params (`q`, `brand`, `category`)
   reject NUL bytes and control characters; `q` ≤ 200 chars, `brand` ≤ 100, `category` ≤ 140;
   `min_price`/`max_price` integers 0 … 100 000 000 (1 000 000 €); `page` 1 … 10 000.
