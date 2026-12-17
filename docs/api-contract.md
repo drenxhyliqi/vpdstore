@@ -1,4 +1,4 @@
-# VPD Store API contract — v1.1 (2026-12-17)
+# VPD Store API contract — v1.2 (2026-12-17)
 
 Single source of truth for request/response shapes between `api/` and `web/`. Only the orchestrator
 edits this file; agents propose changes in their reports. Any change after v1 bumps the version
@@ -62,7 +62,17 @@ when empty, never `null`.
 | GET | `/search/suggest?q=` | `{ "products": ProductCard[≤6], "categories": [{ "slug", "name" }] }` |
 | GET | `/settings/public` | `{ "phone": str, "email": str|null, "address": str, "delivery_fee_cents": int, "free_delivery_threshold_cents": int, "delivery_cities": [str], "delivery_time_text": str|null, "announcement": str|null, "socials": { "facebook": str|null, "instagram": str|null, "tiktok": str|null } }` |
 
-`Banner`: `{ "id", "title", "subtitle", "image_url", "image_url_mobile", "link_url", "button_text" }`.
+`Banner` (mirrors the three slide kinds in `web/lib/hero.ts`):
+```json
+{ "id": 1, "layout": "scene", "eyebrow": "Kuzhina", "title": "Gjithçka për kuzhinën tuaj.",
+  "subtitle": "Pajisje dhe vegla…", "image_url": "/hero/scene-kuzhina-1493.webp",
+  "image_url_mobile": "/hero/scene-kuzhina-960.webp", "image_focus": "72% 50%", "tone": null,
+  "link_url": "/kategoria/kuzhina", "button_text": "Shiko kuzhinën" }
+```
+`layout` ∈ `image` (photo only; `title` is its alt text), `scene` (photo + text overlay), `promo`
+(no photo; coloured panel, `tone` ∈ `red`, `ink`, `light`). Text fields are nullable except `title`.
+`image_url` is required for `image`/`scene` and `null` for `promo`. `/home` returns only banners that
+are active and inside their `starts_at`/`ends_at` window, ordered by `sort_order`.
 
 ## Commerce (commerce-engineer)
 
@@ -123,3 +133,4 @@ D3 banners from DB, promos/brands/featured tiles stay in `web/lib/` · D4 `short
 
 ## Changelog
 - v1.1: dev seed may use site-relative `web/public` image paths.
+- v1.2: Banner gains `layout`, `eyebrow`, `image_focus`, `tone` to match the built hero slider.
