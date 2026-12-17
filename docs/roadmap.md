@@ -23,6 +23,13 @@ the ownership table in `CLAUDE.md`. "∥" = can run in parallel (separate worktr
 | 1.6 ∥ | Commerce models + migration (Order, OrderItem, StatusHistory, order-number sequence) | commerce | 1.1 merged (migration chain) |
 | 1.7 | Review of Wave 1: contract check, N+1, search, sale window | qa | 1.3, 1.4 |
 
+## Fix batch 1.9 — from the Wave 1 QA review (docs/reviews/2026-12-17-wave1.md)
+| # | Task | Agent |
+|---|---|---|
+| 1.9a | 500s readable cross-origin, bad input → 422/404 not 500, `lower(sku)` index + slug CHECK (migration 0004, validates first), `method_not_allowed`, CORS allow-lists, docs off in production, stronger tests | backend |
+| 1.9b | Types to contract v1.6, `Idempotency-Key` + ambiguous-failure handling in checkout, revalidate secret/tag limits, safe image loader + URL sanitising, `categories` tag on category fetch | frontend |
+Deferred: M7 (unbounded `/products/slugs`, 1-char `q`, `brand` index) — revisit before launch.
+
 ## Wave 2 — Storefront on real data (Phase 2) ∥ Commerce API (Phase 3 backend)
 | # | Task | Agent | Depends on |
 |---|---|---|---|
@@ -37,7 +44,7 @@ the ownership table in `CLAUDE.md`. "∥" = can run in parallel (separate worktr
 | # | Task | Agent | Depends on |
 |---|---|---|---|
 | 3.0 | Detail the admin section of the contract | orchestrator | Wave 2 |
-| 3.1 | AdminUser model + migration, auth, CLI, default-deny test | admin | 3.0 |
+| 3.1 | AdminUser model + migration **0005** (0004 is fix batch 1.9), auth, CLI, default-deny test | admin | 3.0 |
 | 3.2 | Products/categories/banners CRUD, Cloudinary signing, image order, stock edit, revalidation calls | admin | 3.1 |
 | 3.3 | Orders list/detail/status (calls commerce service), dashboard, settings, print slip | admin | 3.1, 2.3 |
 | 3.4 | Admin UI screens (Corbel structure, VPD red) | admin | 3.2/3.3 per screen |

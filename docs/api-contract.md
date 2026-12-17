@@ -1,4 +1,4 @@
-# VPD Store API contract — v1.5 (2026-12-17)
+# VPD Store API contract — v1.6 (2026-12-17)
 
 Single source of truth for request/response shapes between `api/` and `web/`. Only the orchestrator
 edits this file; agents propose changes in their reports. Any change after v1 bumps the version
@@ -39,6 +39,9 @@ the built storefront and change only with a matching frontend change.
   | `invalid_status_transition` | 409 | `{ "from": str, "to": str }` |
   | `unauthorized` | 401 | — |
   | `forbidden` | 403 | — |
+  | `method_not_allowed` | 405 | — (plus the `Allow` header) |
+  | `idempotency_conflict` | 409 | — (same `Idempotency-Key`, different body) |
+  | `internal_error` | 500 | — |
 
   `Retry-After` is set with `ApiError(..., retry_after=seconds)`. Error responses never carry
   `Cache-Control: public`. Usage: `raise not_found("...")`,
@@ -46,6 +49,18 @@ the built storefront and change only with a matching frontend change.
   New codes are added to this table first. Unhandled exceptions return 500
   `{ "detail": "Ndodhi një gabim. Provoni përsëri.", "code": "internal_error" }` and are logged;
   stack traces never reach the client. Validation errors keep FastAPI's default 422 body.
+  Unknown routes → 404 `not_found`; wrong method → 405 `method_not_allowed`.
+  **Every** response, including 500s, carries the CORS headers for an allowed origin, so the
+  browser can always read the body (a 500 must never look like a network failure).
+- CORS: origins from `WEB_ORIGIN` only, with credentials. Allowed methods
+  `GET, POST, PUT, PATCH, DELETE, OPTIONS`; allowed request headers `Content-Type`,
+  `Idempotency-Key`, `X-Requested-With`. Nothing else.
+- Input limits (violations → 422 unless noted): text query params (`q`, `brand`, `category`)
+  reject NUL bytes and control characters; `q` ≤ 200 chars, `brand` ≤ 100, `category` ≤ 140;
+  `min_price`/`max_price` integers 0 … 100 000 000 (1 000 000 €); `page` 1 … 10 000.
+  Slugs (products and categories) match `^[a-z0-9]+(?:-[a-z0-9]+)*$`, max 220 chars, enforced by
+  a DB CHECK; a `{slug}` path segment that doesn't match → 404 `not_found` (never a 500).
+- `/docs`, `/redoc` and `/openapi.json` exist only when `ENV` ≠ `production` (404 in production).
 - Public GET responses send `Cache-Control: public, max-age=60` (the browser→API calls from search
   and filters benefit; Next's own cache is controlled by `next.revalidate`/tags).
 
@@ -128,6 +143,15 @@ Response:
   "address": "str", "note": "str|null", "website": "honeypot, must be empty",
   "items": [{ "product_id": 1, "quantity": 2 }] }
 ```
+- **Idempotency (required header):** `Idempotency-Key: <UUID v4>`. Checkout creates one key per
+  order attempt, keeps it (sessionStorage) until the order succeeds or the cart changes, and
+  sends the same key if the customer presses "Konfirmo" again. The server stores the key with the
+  order (unique) for 24 h: the same key + same body returns the original 201 unchanged without
+  creating anything; the same key + a different body → 409 `idempotency_conflict`; a missing or
+  malformed key → 422. Enforced from task 2.3; the frontend sends it from task 1.9.
+- Checkout **never retries automatically.** On status 0 (network/timeout) or 500 the outcome is
+  unknown: show that the order may have gone through, keep the form and the same key, and let
+  the customer retry manually (safe because of the key) or call the store.
 - 201 `{ "order_number": "VPD-2026-000123", "total_cents": 5980 }`
 - 409 `out_of_stock` / `price_changed` (checkout sends the customer back to the cart)
 - 429 `rate_limited` (5/minute per IP)
@@ -158,6 +182,8 @@ Works on `www.<domain>` + `api.<domain>`; not on Vercel preview URLs.
 Every write triggers revalidation of the affected cache tags (see CLAUDE.md).
 
 ## Revalidation (frontend-engineer owns the handler, admin-engineer calls it)
+`REVALIDATE_SECRET` must be ≥ 32 characters on both sides; the handler rejects every request
+(401) when its secret is shorter. Tags are ≤ 256 chars and match the CLAUDE.md tag list.
 `POST {REVALIDATE_URL}` with header `x-revalidate-secret: <REVALIDATE_SECRET>` and body
 `{ "tags": ["products", "product:blender-nexser"] }` → 200 `{ "revalidated": [...] }`, 401 on a bad secret.
 
@@ -167,6 +193,7 @@ D3 banners from DB, promos/brands/featured tiles stay in `web/lib/` · D4 `short
 `features` JSONB · D5 honeypot fake success.
 
 ## Changelog
+- v1.6: CORS on every response incl. 500, method/header allow-lists, `method_not_allowed` / `idempotency_conflict` / `internal_error` codes, input limits, slug format, docs off in production, `Idempotency-Key` + no-auto-retry checkout rule, revalidate secret ≥ 32 chars and tag length.
 - v1.5: wording only — relevance tie-break is `id` descending; `retry_after`; errors never publicly cached.
 - v1.4: shared error body with optional `extra`, code table, `internal_error`; `sort=relevance`.
 - v1.1: dev seed may use site-relative `web/public` image paths.
