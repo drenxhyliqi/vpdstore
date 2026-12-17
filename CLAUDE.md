@@ -23,7 +23,7 @@ Read PLAN.md before any task. Work on one phase at a time and stop when that pha
 ## Commands
 - `docker compose up` — Postgres + API (:8000) + web (:3000)
 - `cd api && alembic upgrade head` / `alembic revision --autogenerate -m "..."`
-- `cd api && pytest` (uses `TEST_DATABASE_URL`, default `postgresql+psycopg://vpd:vpd@localhost:5432/vpd_test`)
+- `cd api && pytest` (uses `TEST_DATABASE_URL`, default `postgresql+psycopg://vpd:vpd@localhost:55432/vpd_test`)
 - `cd api && python -m app.cli create-admin`
 - `cd web && npm run dev | lint | typecheck | build`
 

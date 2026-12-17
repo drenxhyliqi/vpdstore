@@ -182,7 +182,7 @@ Same Next.js app, protected by middleware that checks the session cookie via `/a
 
 ```
 # api/.env
-DATABASE_URL=postgresql+psycopg://vpd:vpd@localhost:5432/vpd
+DATABASE_URL=postgresql+psycopg://vpd:vpd@localhost:55432/vpd
 JWT_SECRET=...
 WEB_ORIGIN=http://localhost:3000
 RESEND_API_KEY=...

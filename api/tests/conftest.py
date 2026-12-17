@@ -38,7 +38,7 @@ from app.main import app
 from app.services.catalog import get_now
 
 API_DIR = Path(__file__).resolve().parents[1]
-DEFAULT_TEST_DATABASE_URL = "postgresql+psycopg://vpd:vpd@localhost:5432/vpd_test"
+DEFAULT_TEST_DATABASE_URL = "postgresql+psycopg://vpd:vpd@localhost:55432/vpd_test"
 
 
 def _test_database_url() -> str:

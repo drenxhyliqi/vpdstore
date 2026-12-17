@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     env: Literal["development", "test", "production"] = "development"
-    database_url: str = "postgresql+psycopg://vpd:vpd@localhost:5432/vpd"
+    database_url: str = "postgresql+psycopg://vpd:vpd@localhost:55432/vpd"
     # Comma-separated list of exact storefront origins allowed by CORS (with credentials), e.g.
     # "https://www.example.com,https://example.com". Never add Vercel preview URLs in production.
     web_origin: str = "http://localhost:3000"
