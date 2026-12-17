@@ -31,6 +31,53 @@ export type HeroSlide =
       cta: { label: string; href: string };
     };
 
+/**
+ * Hero slides built from the API's `Banner` (GET /home), see `mapBanner` in `web/lib/api/mappers.ts`.
+ *
+ * The static slides above name pre-sized local files (`${base}-${width}.webp`) and pick one with a
+ * per-slide loader. API banners instead carry two explicit URLs: a desktop photo (`image_url`) and an
+ * optional mobile crop (`image_url_mobile`), Cloudinary in production, local `/hero/...` paths in the
+ * dev seed. Plan for task 2.1 (minimal component change):
+ *   1. Change `heroSlides` consumers to take `BannerSlide[]` from `getHome()`, then make `HeroSlide`
+ *      an alias of `BannerSlide` and delete the static array plus `base`/`widths`.
+ *   2. In `hero-slide.tsx`, drop the per-slide `loader` and the `${base}-${w}` src. Render the photo
+ *      with `getImageProps` art direction: a `<picture>` with `<source media="(max-width: 639px)">`
+ *      for `image.mobile` and the desktop `<img>`; both go through the global loader in
+ *      `web/lib/image-loader.ts` (Cloudinary resizes, local files are served as-is). Keep `sizes`,
+ *      `fill`, `priority` on the first slide and `objectPosition: focus` unchanged.
+ *   3. Render `eyebrow`, `text` and `cta` only when not null; `image` slides wrap in a link when
+ *      `href` is set. The layout, classes and tones stay as they are.
+ */
+export type HeroImage = { desktop: string; mobile: string | null };
+
+export type BannerSlide =
+  | {
+      kind: "image";
+      id: string;
+      image: HeroImage;
+      alt: string;
+      href: string | null;
+    }
+  | {
+      kind: "scene";
+      id: string;
+      image: HeroImage;
+      focus: string;
+      eyebrow: string | null;
+      title: string;
+      text: string | null;
+      cta: { label: string; href: string } | null;
+    }
+  | {
+      kind: "promo";
+      id: string;
+      tone: "red" | "ink" | "light";
+      eyebrow: string | null;
+      title: string;
+      text: string | null;
+      cta: { label: string; href: string } | null;
+    };
+
 const SCENE_WIDTHS = [960, 1493];
 
 export const heroSlides: HeroSlide[] = [

@@ -9,6 +9,22 @@ export type ProductCardData = {
   inStock: boolean;
   /** Cloudinary URL once products exist; null shows a placeholder tile. */
   imageUrl: string | null;
+  /** Second photo (API `image_url_2`), e.g. for a hover swap. Optional so demo data still fits. */
+  imageUrl2?: string | null;
+};
+
+/** One page of a product list (`GET /products`), mapped from the API's paginated shape. */
+export type ProductPage = {
+  items: ProductCardData[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+/** Typeahead result (`GET /search/suggest`). */
+export type SearchSuggestions = {
+  products: ProductCardData[];
+  categories: { slug: string; label: string }[];
 };
 
 /** Discount % is computed, never stored: round((price - sale) / price * 100). */
@@ -20,8 +36,11 @@ export function discountPercent(
   return Math.round(((p.priceCents - p.salePriceCents) / p.priceCents) * 100);
 }
 
-// DEMO DATA, only to preview how product photos display. Real VPD products are entered in the admin
-// and served by the API (Phase 1/4); this file is then deleted. Prices here are placeholders.
+// DEMO DATA. The real source is the API layer in `web/lib/api/` (server.ts for ISR pages, browser.ts
+// for client fetches, mappers.ts turns API JSON into the types above). Task 2.1 switches the pages
+// over and deletes the demo data below; the exported types and helpers stay.
+// Until then it only previews how product photos display. Real VPD products are entered in the admin
+// and served by the API (Phase 1/4). Prices here are placeholders.
 const img = (slug: string) => `/demo-products/${slug}.webp`;
 
 const demoCatalog: ProductCardData[] = [
@@ -153,11 +172,24 @@ export type ProductDetail = ProductCardData & {
   sku: string;
   categorySlug: string;
   stock: number;
-  shortDescription: string;
+  /** Plain text. Absent when the API sends `null`: the page then omits it (decision D4). */
+  shortDescription?: string;
+  /** Markdown from the API (plain text in the demo data). */
   description: string;
   features: string[];
   /** Gallery images, first one is the main photo. */
   images: string[];
+  // Optional fields below are filled by the API mapper; the demo data leaves them out.
+  /** Alt text per entry of `images` (same order). */
+  imageAlts?: string[];
+  categoryName?: string;
+  /** Category path, root first, ending with the product's own category. */
+  breadcrumbs?: { slug: string; label: string }[];
+  brand?: string | null;
+  /** ISO 8601 UTC end of the active sale window, or null. */
+  saleEndsAt?: string | null;
+  /** Related products chosen by the API. */
+  related?: ProductCardData[];
 };
 
 type DetailExtra = Omit<ProductDetail, keyof ProductCardData | "images">;

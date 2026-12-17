@@ -26,6 +26,32 @@ export type CartItem = {
 
 export type CartProduct = Omit<CartItem, "qty">;
 
+/** Why the server changed or rejected a cart line (`POST /cart/quote`). */
+export type CartQuoteIssue = "unavailable" | "insufficient_stock" | "price_changed";
+
+/** One line of the server's quote; prices here are authoritative, unlike `CartItem`'s snapshot. */
+export type CartQuoteLine = {
+  productId: number;
+  slug: string;
+  name: string;
+  image: string | null;
+  unitPriceCents: number;
+  regularPriceCents: number;
+  /** May be lower than requested (clamped to `availableQty`). */
+  qty: number;
+  availableQty: number;
+  lineTotalCents: number;
+  issue: CartQuoteIssue | null;
+};
+
+export type CartQuote = {
+  lines: CartQuoteLine[];
+  subtotalCents: number;
+  deliveryFeeCents: number;
+  totalCents: number;
+  freeDeliveryThresholdCents: number;
+};
+
 export const MAX_QTY_PER_LINE = 10;
 
 type CartState = {
