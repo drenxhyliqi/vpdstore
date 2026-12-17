@@ -11,7 +11,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { mainNav, navCategories, site } from "@/lib/site";
+import { mainNav, type NavCategory } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 import { CategoryIcon } from "./category-icon";
@@ -19,7 +19,13 @@ import { CategoryIcon } from "./category-icon";
 const ITEM =
   "flex h-11 w-full items-center gap-3 rounded-[14px] px-3 text-[13px] font-semibold tracking-[0.06em] text-ink uppercase transition-colors hover:bg-black/5";
 
-export function MobileMenu() {
+export function MobileMenu({
+  categories,
+  phone,
+}: {
+  categories: NavCategory[];
+  phone: string;
+}) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const close = () => setOpen(false);
@@ -75,7 +81,7 @@ export function MobileMenu() {
             Kategoritë
           </p>
           <ul className="grid gap-0.5">
-            {navCategories.map((c) => (
+            {categories.map((c) => (
               <li key={c.slug}>
                 <Link
                   href={`/kategoria/${c.slug}`}
@@ -97,13 +103,13 @@ export function MobileMenu() {
           </ul>
         </nav>
         <a
-          href={`tel:${site.phone.replace(/\s/g, "")}`}
+          href={`tel:${phone.replace(/\s/g, "")}`}
           className="mt-3 flex items-center gap-3 rounded-[16px] bg-surface px-3 py-3 text-[13.5px] font-semibold text-ink"
         >
           <span className="grid size-8 place-items-center rounded-full bg-white">
             <Phone className="size-4 text-brand" aria-hidden />
           </span>
-          {site.phone}
+          {phone}
         </a>
       </SheetContent>
     </Sheet>

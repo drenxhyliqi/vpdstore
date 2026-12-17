@@ -47,7 +47,6 @@ export function ProductCard({
             alt=""
             fill
             sizes="(min-width: 1024px) 15vw, (min-width: 768px) 30vw, 45vw"
-            unoptimized /* files are pre-sized; avoids Vercel image optimisation (Cloudinary loader later) */
             className="object-cover transition-transform duration-700 ease-[cubic-bezier(.16,1,.3,1)] group-hover/card:scale-[1.05]"
           />
         ) : (

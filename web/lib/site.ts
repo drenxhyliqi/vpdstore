@@ -17,14 +17,14 @@ export type StoreInfo = {
   };
 };
 
-// Static store info until Phase 1 serves it from GET /settings/public (`getPublicSettings` in
-// `web/lib/api/server.ts`).
+/**
+ * Static values that are not admin settings. Store contact, address and socials come from
+ * `GET /settings/public` (`getPublicSettings` in `web/lib/api/server.ts`).
+ * TODO(task 2.5): the cart store still reads the two delivery values below; the cart and checkout
+ * switch to the server's `POST /cart/quote` totals and `/settings/public`, then they go.
+ */
 export const site = {
   name: "VPD Store",
-  // TODO: replace with the real store phone.
-  phone: "+383 00 000 000",
-  address: "Dragobil, Malishevë",
-  // TODO: placeholders until VPD confirms them; served by GET /settings/public in Phase 1.
   deliveryFeeCents: 200,
   freeDeliveryThresholdCents: 5000,
 } as const;
@@ -82,47 +82,7 @@ export type NavCategory = {
   icon: CategoryIcon;
   /** One-line hint shown in the categories menu; the API may send none. */
   blurb: string | null;
-  // Filled by the API mapper; the static list below leaves them out.
-  imageUrl?: string | null;
-  children?: NavCategory[];
+  imageUrl: string | null;
+  children: NavCategory[];
 };
 
-// PLACEHOLDER: replaced by GET /categories in Phase 2. Edit to match the real catalogue.
-export const navCategories: NavCategory[] = [
-  {
-    label: "Kuzhina",
-    slug: "kuzhina",
-    icon: "kitchen",
-    blurb: "Enë, vegla dhe pajisje gatimi",
-  },
-  {
-    label: "Shtëpia",
-    slug: "shtepia",
-    icon: "home",
-    blurb: "Rehati për çdo dhomë",
-  },
-  {
-    label: "Kopshti",
-    slug: "kopshti",
-    icon: "garden",
-    blurb: "Vegla dhe ndriçim",
-  },
-  {
-    label: "Dekorime",
-    slug: "dekorime",
-    icon: "decor",
-    blurb: "Pasqyra, vazo dhe detaje",
-  },
-  {
-    label: "Kujdes personal",
-    slug: "kujdes-personal",
-    icon: "care",
-    blurb: "Masazh, bukuri dhe higjienë",
-  },
-  {
-    label: "Elektroshtëpiake",
-    slug: "elektroshtepiake",
-    icon: "appliances",
-    blurb: "Pajisje të vogla për shtëpinë",
-  },
-];

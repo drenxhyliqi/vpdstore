@@ -3,7 +3,12 @@ import type { ProductPage, SearchSuggestions } from "@/lib/products";
 
 import { errorFromResponse, errorFromThrown, ApiRequestError } from "./errors";
 import { mapCartQuote, mapProductPage, mapSearchSuggest, toQuoteRequest } from "./mappers";
-import { toProductSearchParams, type ProductQuery } from "./query";
+import {
+  normalizeSearchText,
+  QUERY_LIMITS,
+  toProductSearchParams,
+  type ProductQuery,
+} from "./query";
 import type {
   ApiCartQuoteResponse,
   ApiPaginated,
@@ -74,7 +79,7 @@ export async function listProducts(
 
 /** Typeahead (`GET /search/suggest`). Below 2 characters it answers empty without a request. */
 export async function suggest(q: string, signal?: AbortSignal): Promise<SearchSuggestions> {
-  const term = q.trim();
+  const term = normalizeSearchText(q).slice(0, QUERY_LIMITS.q).trim();
   if (term.length < SUGGEST_MIN_CHARS) return { products: [], categories: [] };
   const data = await requestJson<ApiSearchSuggest>(
     `/search/suggest?${new URLSearchParams({ q: term })}`,

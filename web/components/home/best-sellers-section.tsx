@@ -1,12 +1,12 @@
 import { ProductCard } from "@/components/product/product-card";
-import { demoBestSellers } from "@/lib/products";
+import type { ProductCardData } from "@/lib/products";
 
 import { SectionHeading } from "./section-heading";
 
 const MAX_CARDS = 6;
 
-export function BestSellersSection() {
-  const products = demoBestSellers.slice(0, MAX_CARDS);
+export function BestSellersSection({ products: all }: { products: ProductCardData[] }) {
+  const products = all.slice(0, MAX_CARDS);
   if (products.length === 0) return null;
 
   return (

@@ -8,7 +8,7 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
     <nav aria-label="Ku ndodheni">
       <ol className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13.5px] text-neutral-500">
         {items.map((c, i) => (
-          <li key={c.label} className="flex items-center gap-1.5">
+          <li key={`${i}:${c.label}`} className="flex items-center gap-1.5">
             {i > 0 && (
               <ChevronRight className="size-3.5 text-neutral-400" aria-hidden />
             )}

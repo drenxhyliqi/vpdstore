@@ -6,12 +6,10 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { site } from "@/lib/site";
-
 type Item = { icon: LucideIcon; title: string; text: string };
 
 // Promises the shop can keep today (cash on delivery, no account, phone confirmation). No delivery-time claims.
-const ITEMS: Item[] = [
+const items = (phone: string): Item[] => [
   {
     icon: Banknote,
     title: "Pagesë në dorëzim",
@@ -30,18 +28,19 @@ const ITEMS: Item[] = [
   {
     icon: PhoneCall,
     title: "Ju telefonojmë për konfirmim",
-    text: `Për çdo pyetje na thirrni në ${site.phone}.`,
+    text: `Për çdo pyetje na thirrni në ${phone}.`,
   },
 ];
 
-export function TrustSection() {
+/** `phone` comes from `getPublicSettings()` in the server page that renders this. */
+export function TrustSection({ phone }: { phone: string }) {
   return (
     <section
       aria-label="Pse të blini te VPD Store"
       className="mt-10 px-3 sm:mt-14 sm:px-[5%]"
     >
       <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 lg:gap-5">
-        {ITEMS.map(({ icon: Icon, title, text }) => (
+        {items(phone).map(({ icon: Icon, title, text }) => (
           <li
             key={title}
             className="group/trust flex flex-col gap-3 rounded-xl bg-white p-4 shadow-[0_18px_40px_-30px_rgba(20,20,20,.35),inset_0_0_0_1px_rgba(26,26,26,.06)] sm:flex-row sm:items-center sm:gap-4 sm:p-5"

@@ -1,18 +1,24 @@
 "use client";
 
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp, ImageOff } from "lucide-react";
 import Image from "next/image";
 import { useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
-/** Vertical thumbnails on large screens (horizontal row on small), main image beside them. */
+/**
+ * Vertical thumbnails on large screens (horizontal row on small), main image beside them.
+ * `alts` holds the API's alt text per image (same order); a product without photos shows the same
+ * neutral placeholder as the product card.
+ */
 export function ProductGallery({
   images,
+  alts,
   name,
   badge,
 }: {
   images: string[];
+  alts: string[];
   name: string;
   badge?: string | null;
 }) {
@@ -56,7 +62,6 @@ export function ProductGallery({
                 alt=""
                 fill
                 sizes="148px"
-                unoptimized
                 className="-z-0 object-cover"
               />
               {i === active && (
@@ -88,15 +93,27 @@ export function ProductGallery({
       </div>
 
       <div className="skeleton relative order-1 aspect-[4/5] overflow-hidden rounded-xl lg:order-2">
+        {images.length === 0 && (
+          <span
+            role="img"
+            aria-label={name}
+            className="grid size-full place-items-center bg-[radial-gradient(70%_70%_at_50%_45%,#fff,#f2f2f2)]"
+          >
+            <ImageOff
+              className="size-[30%] text-black/[.12]"
+              strokeWidth={1.1}
+              aria-hidden
+            />
+          </span>
+        )}
         {images.map((src, i) => (
           <Image
             key={src}
             src={src}
-            alt={i === 0 ? name : `${name}, foto ${i + 1}`}
+            alt={alts[i] ?? name}
             fill
             priority={i === 0}
             sizes="(min-width: 1024px) 40vw, 100vw"
-            unoptimized
             className={cn(
               "object-cover transition-opacity duration-300",
               i === active ? "opacity-100" : "opacity-0",

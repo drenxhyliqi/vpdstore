@@ -2,7 +2,7 @@ import { Phone } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
-import { site } from "@/lib/site";
+import type { NavCategory, StoreInfo } from "@/lib/site";
 
 import { CategoriesMenu } from "./categories-menu";
 import { HeaderActions } from "./header-actions";
@@ -10,7 +10,14 @@ import { MobileMenu } from "./mobile-menu";
 import { NavTabs } from "./nav-tabs";
 import { SearchForm } from "./search-form";
 
-export function SiteHeader() {
+/** Server component; `categories` and `store` come from the shop layout's cached API calls. */
+export function SiteHeader({
+  categories,
+  store,
+}: {
+  categories: NavCategory[];
+  store: StoreInfo;
+}) {
   return (
     <header className="sticky top-0 z-40 px-3 pt-[0.5svh] pb-3 sm:px-[5%] sm:pt-[2svh]">
       <div className="rounded-xl bg-white shadow-[0_18px_40px_-28px_rgba(20,20,20,.35),inset_0_0_0_1px_rgba(26,26,26,.06)]">
@@ -35,20 +42,20 @@ export function SiteHeader() {
           {/* Cart is live (client store); wishlist count lands with the wishlist store. */}
           <div className="col-start-2 row-start-1 flex items-center gap-1.5 justify-self-end md:col-start-3">
             <HeaderActions />
-            <MobileMenu />
+            <MobileMenu categories={categories} phone={store.phone} />
           </div>
         </div>
         <div className="hidden grid-cols-[1fr_auto_1fr] items-center gap-2 border-t border-black/[.06] px-4 py-2 md:grid">
           <div className="justify-self-start">
-            <CategoriesMenu />
+            <CategoriesMenu categories={categories} />
           </div>
           <NavTabs />
           <a
-            href={`tel:${site.phone.replace(/\s/g, "")}`}
+            href={`tel:${store.phone.replace(/\s/g, "")}`}
             className="hidden items-center gap-2 justify-self-end rounded-full px-3 py-2 text-[13px] font-semibold text-neutral-600 transition-colors hover:bg-black/5 hover:text-ink lg:flex"
           >
             <Phone className="size-3.5 text-brand" aria-hidden />
-            {site.phone}
+            {store.phone}
           </a>
         </div>
       </div>

@@ -118,7 +118,7 @@ export type PlacedOrder = { orderNumber: string; demo: boolean };
 /**
  * Why an order failed, for the wizard. `unknown_outcome` means the order may or may not exist
  * (network error, timeout, 5xx, unreadable 201): the customer may press "Konfirmo" again, which is
- * safe because the same `Idempotency-Key` is sent.
+ * safe because the same `Idempotency-Key` is sent while the cart is unchanged.
  */
 export type OrderErrorKind =
   | "unknown_outcome"
@@ -161,16 +161,20 @@ const orderError = (kind: OrderErrorKind, productIds?: number[]) =>
 // Idempotency key (contract: POST /orders, Idempotency)
 
 /**
- * One key per order attempt, kept in sessionStorage with the exact body it was made for. The same
- * body (same cart and form) reuses the key, so pressing "Konfirmo" again after an unclear failure
- * can't create a second order. A different body (cart or form changed) gets a new key; a successful
- * order or an `idempotency_conflict` clears it. An in-memory copy covers browsers that refuse
- * sessionStorage.
+ * Contract v1.7, "cart only": the key is a random UUID bound to the current cart (never derived
+ * from it). It is stored in sessionStorage next to a fingerprint of the cart lines (product ids and
+ * quantities, sorted), so:
+ * - editing the customer form keeps the key (the server answers 409 `idempotency_conflict` if an
+ *   earlier attempt with this key already created an order with other details);
+ * - changing the cart (lines or quantities) gets a new key;
+ * - a 201 retires the key, so the next checkout starts fresh even with identical contents;
+ * - a 409 `idempotency_conflict` keeps the key (the client never switches keys by itself).
+ * An in-memory copy covers browsers that refuse sessionStorage.
  */
 const ATTEMPT_STORAGE_KEY = "vpd-order-attempt";
 const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-type OrderAttempt = { key: string; body: string };
+type OrderAttempt = { key: string; cart: string };
 let memoryAttempt: OrderAttempt | null = null;
 
 function newIdempotencyKey(): string {
@@ -183,13 +187,21 @@ function newIdempotencyKey(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+/** Order-independent fingerprint of the cart lines: "id:qty" per line, sorted. Only compared locally. */
+export function cartFingerprint(items: Pick<CartItem, "productId" | "qty">[]): string {
+  return items
+    .map((i) => `${i.productId}:${i.qty}`)
+    .sort()
+    .join(",");
+}
+
 function readAttempt(): OrderAttempt | null {
   try {
     const raw = sessionStorage.getItem(ATTEMPT_STORAGE_KEY);
     if (raw) {
       const a = JSON.parse(raw) as Partial<OrderAttempt>;
-      if (typeof a.key === "string" && typeof a.body === "string") {
-        return { key: a.key, body: a.body };
+      if (typeof a.key === "string" && typeof a.cart === "string") {
+        return { key: a.key, cart: a.cart };
       }
     }
   } catch {
@@ -198,11 +210,12 @@ function readAttempt(): OrderAttempt | null {
   return memoryAttempt;
 }
 
-/** The key for this exact request body: the stored one when the body is unchanged, else a new one. */
-export function idempotencyKeyFor(body: string): string {
+/** The key for this cart: the stored one while the cart is unchanged, else a new random one. */
+export function idempotencyKeyFor(items: Pick<CartItem, "productId" | "qty">[]): string {
+  const cart = cartFingerprint(items);
   const current = readAttempt();
-  if (current && current.body === body && UUID_V4_RE.test(current.key)) return current.key;
-  const attempt = { key: newIdempotencyKey(), body };
+  if (current && current.cart === cart && UUID_V4_RE.test(current.key)) return current.key;
+  const attempt = { key: newIdempotencyKey(), cart };
   memoryAttempt = attempt;
   try {
     sessionStorage.setItem(ATTEMPT_STORAGE_KEY, JSON.stringify(attempt));
@@ -212,7 +225,7 @@ export function idempotencyKeyFor(body: string): string {
   return attempt.key;
 }
 
-/** Forgets the current attempt, so the next submit gets a fresh key. */
+/** Retires the current key after a successful order, so the next checkout gets a fresh one. */
 export function clearOrderAttempt(): void {
   memoryAttempt = null;
   try {
@@ -229,7 +242,7 @@ export function clearOrderAttempt(): void {
  * Sends the order to `POST /orders`. Only product ids and quantities go to the server: it reprices
  * everything and checks stock (never trust browser prices). Exactly one request per call and no
  * retries, ever (contract): when the outcome is unclear the customer decides, and resubmitting is
- * safe because the same `Idempotency-Key` goes with the same body.
+ * safe because the same `Idempotency-Key` goes with the same cart.
  */
 export async function placeOrder(
   values: CheckoutValues,
@@ -253,7 +266,7 @@ export async function placeOrder(
   }
 
   const payload = JSON.stringify(body);
-  const idempotencyKey = idempotencyKeyFor(payload);
+  const idempotencyKey = idempotencyKeyFor(items);
   let res: Response | null = null;
   try {
     res = await fetch(`${apiUrl}/orders`, {
@@ -303,7 +316,7 @@ export async function placeOrder(
   if (err.status >= 500) throw orderError("unknown_outcome");
   if (err.status === 409) {
     if (err.code === "idempotency_conflict") {
-      clearOrderAttempt();
+      // Keep the key (contract v1.7): an order with it most likely exists already.
       throw orderError("idempotency_conflict");
     }
     throw orderError("cart_changed", err.extra?.productIds ?? []);

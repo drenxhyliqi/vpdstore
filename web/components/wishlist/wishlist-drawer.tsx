@@ -55,7 +55,6 @@ function Row({
             alt=""
             fill
             sizes="80px"
-            unoptimized
             className="object-cover"
           />
         ) : (

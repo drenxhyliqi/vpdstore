@@ -19,7 +19,6 @@ function Lines({ items }: { items: CartItem[] }) {
                 alt=""
                 fill
                 sizes="56px"
-                unoptimized
                 className="object-cover"
               />
             ) : (

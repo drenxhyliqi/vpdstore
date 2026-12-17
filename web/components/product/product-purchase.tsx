@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Minus, Plus, ShoppingBag, X } from "lucide-react";
+import { Check, ImageOff, Minus, Plus, ShoppingBag, X } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -16,7 +16,8 @@ type Props = {
   productId: number;
   slug: string;
   name: string;
-  image: string;
+  /** Main photo, or null when the product has none. */
+  image: string | null;
   priceCents: number;
   salePriceCents: number | null;
   stock: number;
@@ -244,14 +245,20 @@ export function ProductPurchase(props: Props) {
           >
             <div className="flex items-center gap-3 rounded-xl bg-white/90 p-2.5 shadow-[0_-12px_40px_-24px_rgba(20,20,20,.45),inset_0_0_0_1px_rgba(26,26,26,.06)] backdrop-blur-xl backdrop-saturate-150 sm:gap-5 sm:px-4">
               <div className="relative size-12 shrink-0 overflow-hidden rounded-lg bg-surface sm:size-14">
-                <Image
-                  src={image}
-                  alt=""
-                  fill
-                  sizes="56px"
-                  unoptimized
-                  className="object-cover"
-                />
+                {image ? (
+                  <Image
+                    src={image}
+                    alt=""
+                    fill
+                    sizes="56px"
+                    className="object-cover"
+                  />
+                ) : (
+                  <ImageOff
+                    className="m-auto size-5 h-full text-black/20"
+                    aria-hidden
+                  />
+                )}
               </div>
               <p className="hidden min-w-0 flex-1 truncate text-[15px] font-medium text-ink md:block">
                 {name}

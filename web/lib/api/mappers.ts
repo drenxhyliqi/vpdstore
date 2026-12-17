@@ -154,7 +154,7 @@ const ctaOf = (b: ApiBanner) =>
     : null;
 
 /**
- * Banner → hero slide (see the plan on `BannerSlide` in `web/lib/hero.ts`). Returns null for a banner
+ * Banner → hero slide (`BannerSlide` in `web/lib/hero.ts`, rendered by `hero-slide.tsx`). Returns null for a banner
  * this build can't show (photo layout without an allowed photo URL, unknown layout), so one bad row
  * never breaks the hero; `mapBanners` drops those.
  */
