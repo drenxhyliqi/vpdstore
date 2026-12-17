@@ -9,3 +9,6 @@ __pycache__/
 # Design screenshots and original photos used only as local references (not part of the site)
 /*.png
 /products/
+
+# Agent worktrees (Claude Code)
+.claude/worktrees/

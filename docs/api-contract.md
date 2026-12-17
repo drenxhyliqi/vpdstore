@@ -1,4 +1,4 @@
-# VPD Store API contract — v1.2 (2026-12-17)
+# VPD Store API contract — v1.3 (2026-12-17)
 
 Single source of truth for request/response shapes between `api/` and `web/`. Only the orchestrator
 edits this file; agents propose changes in their reports. Any change after v1 bumps the version
@@ -6,7 +6,7 @@ line and lists what changed at the bottom. Shapes marked **FROZEN** are already 
 the built storefront and change only with a matching frontend change.
 
 ## Conventions
-- Base path `/api/v1`. JSON keys are `snake_case`; `web/lib/api.ts` maps them to the camelCase types
+- Base path `/api/v1`. JSON keys are `snake_case`; `web/lib/api/` (types, mappers, server/browser fetchers) maps them to the camelCase types
   the components already use (`ProductCardData`, `ProductDetail`, …).
 - Money: integer cents, keys end in `_cents`. Never floats, never formatted strings.
 - Times: ISO 8601 UTC strings.
@@ -62,6 +62,12 @@ when empty, never `null`.
 | GET | `/search/suggest?q=` | `{ "products": ProductCard[≤6], "categories": [{ "slug", "name" }] }` |
 | GET | `/settings/public` | `{ "phone": str, "email": str|null, "address": str, "delivery_fee_cents": int, "free_delivery_threshold_cents": int, "delivery_cities": [str], "delivery_time_text": str|null, "announcement": str|null, "socials": { "facebook": str|null, "instagram": str|null, "tiktok": str|null } }` |
 
+`/products` details: `min_price`/`max_price` are integer **cents** compared with the effective
+price (sale price while the sale is active). Defaults: `sort=newest`, `page=1`, `page_size=24`
+(clients send them explicitly anyway). An unknown or inactive `category` slug → 404 `not_found`.
+Nullable: `brand`, `image_url`, `image_url_2`, image `alt`, `short_description`, `sale_ends_at`.
+`ProductDetail.category` is never null.
+
 `Banner` (mirrors the three slide kinds in `web/lib/hero.ts`):
 ```json
 { "id": 1, "layout": "scene", "eyebrow": "Kuzhina", "title": "Gjithçka për kuzhinën tuaj.",
@@ -92,14 +98,17 @@ Response:
 
 **POST `/orders`** — **FROZEN** request (sent by `web/lib/checkout.ts`):
 ```json
-{ "full_name": "str", "phone": "digits only", "email": "str|null", "city": "str",
+{ "full_name": "str", "phone": "str (may start with +)", "email": "str|null", "city": "str",
   "address": "str", "note": "str|null", "website": "honeypot, must be empty",
   "items": [{ "product_id": 1, "quantity": 2 }] }
 ```
 - 201 `{ "order_number": "VPD-2026-000123", "total_cents": 5980 }`
 - 409 `out_of_stock` / `price_changed` (checkout sends the customer back to the cart)
 - 429 `rate_limited` (5/minute per IP)
-- 422 validation (phone must be a Kosovo mobile; city must be in `delivery_cities`)
+- 422 validation: city must be in `delivery_cities`; phone must match what checkout accepts —
+  Kosovo mobile `4[3-9]` + 6 digits or landline `[23]` + 7 digits, prefixed `0`, `+383` or `00383`,
+  after removing spaces, `-`, `.`, `(`, `)`, `/` (same rule as `PHONE_RE` in `web/lib/checkout.ts`).
+  The API stores it normalised as `+383…`.
 - Decision D5, honeypot: when `website` is non-empty the API runs the same validation, then returns
   the same 201 shape with an order number that looks real (`VPD-<year>-<6 random digits>`, not taken
   from the order sequence) and `total_cents` from a read-only quote. It **never** creates an order,
@@ -133,4 +142,5 @@ D3 banners from DB, promos/brands/featured tiles stay in `web/lib/` · D4 `short
 
 ## Changelog
 - v1.1: dev seed may use site-relative `web/public` image paths.
+- v1.3: /products price units, defaults, unknown category 404, nullability; phone rule matches checkout; client lives in `web/lib/api/`.
 - v1.2: Banner gains `layout`, `eyebrow`, `image_focus`, `tone` to match the built hero slider.
