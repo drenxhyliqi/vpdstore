@@ -1,0 +1,119 @@
+# VPD Store API contract — v1 (frozen 2026-12-17)
+
+Single source of truth for request/response shapes between `api/` and `web/`. Only the orchestrator
+edits this file; agents propose changes in their reports. Any change after v1 bumps the version
+line and lists what changed at the bottom. Shapes marked **FROZEN** are already used by
+the built storefront and change only with a matching frontend change.
+
+## Conventions
+- Base path `/api/v1`. JSON keys are `snake_case`; `web/lib/api.ts` maps them to the camelCase types
+  the components already use (`ProductCardData`, `ProductDetail`, …).
+- Money: integer cents, keys end in `_cents`. Never floats, never formatted strings.
+- Times: ISO 8601 UTC strings.
+- Image URLs: full `https://res.cloudinary.com/<cloud>/image/upload/...` URLs, or `null` (the
+  frontend shows its placeholder). The API never sends transformed URLs; `web/lib/image-loader.ts`
+  adds the transformation per rendered width.
+- Public endpoints need no cookie; browser calls to them use the default `credentials`.
+- `sale_price_cents` is `null` unless the sale window is active **now** (the API decides).
+  Discount % is not sent; the frontend computes it with `discountPercent()`.
+- Lists: `{ "items": [...], "total": int, "page": int, "page_size": int }`. `page_size` max 48.
+- Errors: `{ "detail": str, "code": str }` with `code` in `not_found`, `out_of_stock`,
+  `price_changed`, `rate_limited`, `invalid_status_transition`, `unauthorized`, `forbidden`.
+  Validation errors keep FastAPI's default 422 body.
+- Public GET responses send `Cache-Control: public, max-age=60` (the browser→API calls from search
+  and filters benefit; Next's own cache is controlled by `next.revalidate`/tags).
+
+## Catalogue (backend-engineer)
+
+`ProductCard`
+```json
+{ "id": 1, "slug": "blender-nexser", "name": "Blender Nexser 1,5 L",
+  "price_cents": 3990, "sale_price_cents": 2990, "in_stock": true,
+  "image_url": "https://res.cloudinary.com/...", "image_url_2": null }
+```
+
+`ProductDetail` = `ProductCard` +
+```json
+{ "sku": "VPD-1001", "category": { "slug": "kuzhina", "name": "Kuzhina" },
+  "breadcrumbs": [{ "slug": "kuzhina", "name": "Kuzhina" }],
+  "brand": null, "stock_qty": 24, "short_description": "...", "description": "markdown",
+  "features": ["..."], "images": [{ "url": "...", "alt": "..." }],
+  "sale_ends_at": "2026-12-31T22:59:59Z", "related": [ProductCard] }
+```
+Decision D4: `short_description` is a nullable `TEXT` column (≤ 300 chars, plain text, `null` →
+the page omits it). `features` is a `JSONB` column holding an array of strings, `NOT NULL DEFAULT
+'[]'`, validated by Pydantic as `list[str]` (≤ 20 items, each 1–200 chars, trimmed). Sent as `[]`
+when empty, never `null`.
+
+`Category`: `{ "id", "slug", "name", "image_url", "icon", "blurb", "children": [Category] }`.
+`icon` is `null` or one of `kitchen`, `home`, `garden`, `decor`, `care`, `appliances` (the
+`CategoryIcon` set in `web/lib/site.ts`); `blurb` is a nullable one-line hint for the menu.
+
+| Method | Path | Response |
+|---|---|---|
+| GET | `/categories` | `Category[]` tree, active only |
+| GET | `/products?category=&q=&on_sale=&in_stock=&brand=&min_price=&max_price=&sort=&page=&page_size=` | list of `ProductCard`; `sort` ∈ `newest`, `price_asc`, `price_desc`, `best_selling`, `discount` |
+| GET | `/products/{slug}` | `ProductDetail` or 404 |
+| GET | `/products/slugs` | `[{ "slug", "updated_at" }]` for `generateStaticParams` and the sitemap |
+| GET | `/home` | `{ "banners": Banner[], "sale": ProductCard[], "newest": ProductCard[], "best_selling": ProductCard[], "top_categories": Category[] }` (max 12 products each) |
+| GET | `/search/suggest?q=` | `{ "products": ProductCard[≤6], "categories": [{ "slug", "name" }] }` |
+| GET | `/settings/public` | `{ "phone": str, "email": str|null, "address": str, "delivery_fee_cents": int, "free_delivery_threshold_cents": int, "delivery_cities": [str], "delivery_time_text": str|null, "announcement": str|null, "socials": { "facebook": str|null, "instagram": str|null, "tiktok": str|null } }` |
+
+`Banner`: `{ "id", "title", "subtitle", "image_url", "image_url_mobile", "link_url", "button_text" }`.
+
+## Commerce (commerce-engineer)
+
+**POST `/cart/quote`**
+Request: `{ "items": [{ "product_id": 1, "quantity": 2 }] }` (max 50 lines; quantity 1–10).
+Response:
+```json
+{ "lines": [{ "product_id": 1, "slug": "...", "name": "...", "image_url": "...",
+              "unit_price_cents": 2990, "regular_price_cents": 3990, "quantity": 2,
+              "available_qty": 24, "line_total_cents": 5980,
+              "issue": null }],
+  "subtotal_cents": 5980, "delivery_fee_cents": 0, "total_cents": 5980,
+  "free_delivery_threshold_cents": 5000 }
+```
+`issue` ∈ `null`, `"unavailable"` (inactive/deleted), `"insufficient_stock"` (quantity clamped to
+`available_qty`), `"price_changed"`. Quote never reserves stock.
+
+**POST `/orders`** — **FROZEN** request (sent by `web/lib/checkout.ts`):
+```json
+{ "full_name": "str", "phone": "digits only", "email": "str|null", "city": "str",
+  "address": "str", "note": "str|null", "website": "honeypot, must be empty",
+  "items": [{ "product_id": 1, "quantity": 2 }] }
+```
+- 201 `{ "order_number": "VPD-2026-000123", "total_cents": 5980 }`
+- 409 `out_of_stock` / `price_changed` (checkout sends the customer back to the cart)
+- 429 `rate_limited` (5/minute per IP)
+- 422 validation (phone must be a Kosovo mobile; city must be in `delivery_cities`)
+- Decision D5, honeypot: when `website` is non-empty the API runs the same validation, then returns
+  the same 201 shape with an order number that looks real (`VPD-<year>-<6 random digits>`, not taken
+  from the order sequence) and `total_cents` from a read-only quote. It **never** creates an order,
+  locks or reduces stock, writes history, or sends email. The attempt counts toward the rate limit
+  and is logged at INFO with the IP hash. Response time should not differ noticeably.
+`full_name` is stored as `Order.customer_name`. Prices come only from the DB.
+
+Order statuses: `new → confirmed → shipped → delivered`; `cancelled` from `new|confirmed|shipped`
+(restocks). The transition rules live in `api/app/services/orders.py` (commerce) and admin calls them.
+
+## Admin (admin-engineer) — outline, detailed before Phase 4 starts
+All under `/admin`. Every route except `POST /admin/auth/login` requires the session cookie
+`vpd_admin`: host-only on the API host, `httpOnly`, `Secure` when `ENV=production`,
+`SameSite=Lax`, `Path=/`. No cookie / bad token → 401 `unauthorized`; wrong role → 403 `forbidden`.
+Browser calls use `credentials: "include"`. Decision D1: there is no Next.js middleware; the admin
+shell calls `GET /admin/auth/me` → `{ "id", "email", "name", "role" }` and shows login on 401.
+Works on `www.<domain>` + `api.<domain>`; not on Vercel preview URLs.
+`POST /admin/auth/login|logout`, `GET /admin/auth/me`, CRUD `/admin/products|categories|banners`,
+`POST /admin/uploads/signature`, `GET /admin/orders`, `GET /admin/orders/{id}`,
+`PATCH /admin/orders/{id}/status`, `GET /admin/dashboard`, `GET|PUT /admin/settings`.
+Every write triggers revalidation of the affected cache tags (see CLAUDE.md).
+
+## Revalidation (frontend-engineer owns the handler, admin-engineer calls it)
+`POST {REVALIDATE_URL}` with header `x-revalidate-secret: <REVALIDATE_SECRET>` and body
+`{ "tags": ["products", "product:blender-nexser"] }` → 200 `{ "revalidated": [...] }`, 401 on a bad secret.
+
+## Decisions recorded in v1
+D1 no Next.js middleware · D2 category page 1 is ISR, filters/sort/pages via browser → API ·
+D3 banners from DB, promos/brands/featured tiles stay in `web/lib/` · D4 `short_description` +
+`features` JSONB · D5 honeypot fake success.
