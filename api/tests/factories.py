@@ -6,7 +6,9 @@ Unique slugs/SKUs are generated when not given. Use with the `db` fixture from c
     p = make_product(db, category=cat, price_cents=3990, sale_price_cents=2990, images=2)
 """
 
+import hashlib
 import itertools
+import uuid
 from datetime import datetime
 from typing import Any
 
@@ -190,7 +192,12 @@ def make_order(
         total_cents=subtotal + delivery_fee_cents,
         items=lines,
         history=[OrderStatusHistory(from_status=None, to_status=status)],
-        **extra,
+        **{
+            # Migration 0005: every order carries its Idempotency-Key and request hash.
+            "idempotency_key": uuid.uuid4(),
+            "request_hash": hashlib.sha256(f"test-order-{seq}".encode()).hexdigest(),
+            **extra,
+        },
     )
     db.add(order)
     db.flush()

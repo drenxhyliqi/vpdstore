@@ -69,8 +69,9 @@ def test_server_defaults_for_status_and_payment(db: Session) -> None:
     row = db.execute(
         text(
             "INSERT INTO orders (order_number, customer_name, phone, city, address, subtotal_cents,"
-            " delivery_fee_cents, total_cents) VALUES ('VPD-2026-900001', 'A', '+38344111222',"
-            " 'Prishtinë', 'Rr. 1', 1000, 200, 1200) RETURNING status, payment_method"
+            " delivery_fee_cents, total_cents, idempotency_key, request_hash)"
+            " VALUES ('VPD-2026-900001', 'A', '+38344111222', 'Prishtinë', 'Rr. 1', 1000, 200, 1200,"
+            " gen_random_uuid(), repeat('a', 64)) RETURNING status, payment_method"
         )
     ).one()
     assert tuple(row) == ("new", "cod")

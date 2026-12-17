@@ -9,8 +9,13 @@ Rules the commerce services rely on (task 2.3):
   product is ever deleted, so order history survives.
 - Order numbers come from `ORDER_NUMBER_SEQ` (call `nextval` inside the order transaction) and are
   formatted with `format_order_number`. Never `max()+1`, never random.
+- Idempotency (migration 0005, contract v1.7): `idempotency_key` is the client's `Idempotency-Key`
+  (UUID v4, unique, kept for the life of the order); `request_hash` is the SHA-256 hex of the
+  canonical request (`app.services.orders.request_hash`). Same key + same hash -> the original 201;
+  same key + other hash -> 409 `idempotency_conflict`.
 """
 
+import uuid
 from datetime import datetime
 
 from sqlalchemy import (
@@ -21,6 +26,7 @@ from sqlalchemy import (
     Integer,
     Sequence,
     String,
+    Uuid,
     func,
     text,
 )
@@ -59,6 +65,7 @@ class Order(Base):
         CheckConstraint(r"order_number ~ '^VPD-[0-9]{4}-[0-9]{6,}$'", name="order_number_format"),
         # Stored normalised: +383 followed by 8 digits (mobile 4X + 6, landline 2X/3X + 6).
         CheckConstraint(r"phone ~ '^\+383[0-9]{8}$'", name="phone_normalised"),
+        CheckConstraint("request_hash ~ '^[0-9a-f]{64}$'", name="request_hash_hex"),
         # Admin list tabs: filter by status, newest first.
         Index("ix_orders_status_created", "status", text("created_at DESC")),
     )
@@ -78,6 +85,9 @@ class Order(Base):
     payment_method: Mapped[str] = mapped_column(String(8), default="cod", server_default="cod")
     # Salted SHA-256 hex of the client IP; the raw IP is never stored.
     ip_hash: Mapped[str | None] = mapped_column(String(64))
+    idempotency_key: Mapped[uuid.UUID] = mapped_column(Uuid, unique=True)
+    # Lower-case SHA-256 hex of the canonical request (CHECK request_hash_hex).
+    request_hash: Mapped[str] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
     )
