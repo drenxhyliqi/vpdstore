@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { errorFromResponse } from "@/lib/api/errors";
 import type { CartItem } from "@/lib/cart-store";
 
 /** Kosovo municipalities for the city select. TODO: load from `GET /settings/public` (admin-editable). */
@@ -114,11 +115,121 @@ export const CHECKOUT_STEPS = [
 
 export type PlacedOrder = { orderNumber: string; demo: boolean };
 
-export class OrderError extends Error {}
+/**
+ * Why an order failed, for the wizard. `unknown_outcome` means the order may or may not exist
+ * (network error, timeout, 5xx, unreadable 201): the customer may press "Konfirmo" again, which is
+ * safe because the same `Idempotency-Key` is sent.
+ */
+export type OrderErrorKind =
+  | "unknown_outcome"
+  | "cart_changed"
+  | "idempotency_conflict"
+  | "rate_limited"
+  | "unavailable"
+  | "failed";
+
+export class OrderError extends Error {
+  readonly kind: OrderErrorKind;
+  /** `out_of_stock` / `price_changed`: the cart lines the server named (`extra.product_ids`). */
+  readonly productIds: number[];
+
+  constructor(message: string, kind: OrderErrorKind, productIds: number[] = []) {
+    super(message);
+    this.name = "OrderError";
+    this.kind = kind;
+    this.productIds = productIds;
+  }
+}
+
+const ORDER_MESSAGES = {
+  unknown_outcome:
+    "Nuk jemi të sigurt nëse porosia juaj u regjistrua. Mos e bëni porosinë nga e para: shtypni sërish «Konfirmo porosinë» (porosia nuk regjistrohet dy herë) ose na telefononi:",
+  cart_changed:
+    "Disa produkte nuk janë më në stok ose çmimi ka ndryshuar. Kontrolloni shportën.",
+  idempotency_conflict:
+    "Të dhënat e porosisë ndryshuan pas tentimit të mëparshëm. Kontrolloni shportën dhe të dhënat, pastaj konfirmoni përsëri. Nëse mendoni se porosia është dërguar tashmë, na telefononi:",
+  rate_limited: "Shumë tentime. Provoni përsëri pas një minute.",
+  unavailable: "Porositë online nuk janë aktive ende. Na telefononi për të porositur.",
+  failed:
+    "Porosia nuk u dërgua. Kontrolloni internetin dhe provoni përsëri, ose na telefononi.",
+} as const satisfies Record<OrderErrorKind, string>;
+
+const orderError = (kind: OrderErrorKind, productIds?: number[]) =>
+  new OrderError(ORDER_MESSAGES[kind], kind, productIds);
+
+// ---------------------------------------------------------------------------------------------
+// Idempotency key (contract: POST /orders, Idempotency)
+
+/**
+ * One key per order attempt, kept in sessionStorage with the exact body it was made for. The same
+ * body (same cart and form) reuses the key, so pressing "Konfirmo" again after an unclear failure
+ * can't create a second order. A different body (cart or form changed) gets a new key; a successful
+ * order or an `idempotency_conflict` clears it. An in-memory copy covers browsers that refuse
+ * sessionStorage.
+ */
+const ATTEMPT_STORAGE_KEY = "vpd-order-attempt";
+const UUID_V4_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+type OrderAttempt = { key: string; body: string };
+let memoryAttempt: OrderAttempt | null = null;
+
+function newIdempotencyKey(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  // randomUUID needs a secure context (e.g. not a phone on the dev server's LAN address).
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const hex = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function readAttempt(): OrderAttempt | null {
+  try {
+    const raw = sessionStorage.getItem(ATTEMPT_STORAGE_KEY);
+    if (raw) {
+      const a = JSON.parse(raw) as Partial<OrderAttempt>;
+      if (typeof a.key === "string" && typeof a.body === "string") {
+        return { key: a.key, body: a.body };
+      }
+    }
+  } catch {
+    // Unavailable or corrupt storage: fall back to memory.
+  }
+  return memoryAttempt;
+}
+
+/** The key for this exact request body: the stored one when the body is unchanged, else a new one. */
+export function idempotencyKeyFor(body: string): string {
+  const current = readAttempt();
+  if (current && current.body === body && UUID_V4_RE.test(current.key)) return current.key;
+  const attempt = { key: newIdempotencyKey(), body };
+  memoryAttempt = attempt;
+  try {
+    sessionStorage.setItem(ATTEMPT_STORAGE_KEY, JSON.stringify(attempt));
+  } catch {
+    // Memory copy only.
+  }
+  return attempt.key;
+}
+
+/** Forgets the current attempt, so the next submit gets a fresh key. */
+export function clearOrderAttempt(): void {
+  memoryAttempt = null;
+  try {
+    sessionStorage.removeItem(ATTEMPT_STORAGE_KEY);
+  } catch {
+    // Nothing stored.
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// POST /orders
 
 /**
  * Sends the order to `POST /orders`. Only product ids and quantities go to the server: it reprices
- * everything and checks stock (never trust browser prices). One request per order, no retries.
+ * everything and checks stock (never trust browser prices). Exactly one request per call and no
+ * retries, ever (contract): when the outcome is unclear the customer decides, and resubmitting is
+ * safe because the same `Idempotency-Key` goes with the same body.
  */
 export async function placeOrder(
   values: CheckoutValues,
@@ -136,46 +247,67 @@ export async function placeOrder(
   };
 
   const apiUrl = process.env.NEXT_PUBLIC_API_URL;
-  let res: Response | null = null;
   if (!apiUrl && process.env.NODE_ENV === "production") {
     // No orders server configured for this deployment yet: never fake an order in production.
-    throw new OrderError(
-      "Porositë online nuk janë aktive ende. Na telefononi për të porositur.",
-    );
+    throw orderError("unavailable");
   }
+
+  const payload = JSON.stringify(body);
+  const idempotencyKey = idempotencyKeyFor(payload);
+  let res: Response | null = null;
   try {
     res = await fetch(`${apiUrl}/orders`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: payload,
       signal: AbortSignal.timeout(15000),
     });
   } catch {
     res = null;
   }
 
-  if (res?.ok) {
-    const data = (await res.json()) as { order_number: string };
-    return { orderNumber: data.order_number, demo: false };
-  }
-
-  // TODO(Phase 3 backend): remove once `POST /orders` exists. Development only, so the wizard can be
-  // tried end to end; production never fakes an order.
+  // TODO(task 2.3): remove once `POST /orders` exists. Development only, so the wizard can be
+  // tried end to end; production never fakes an order. A 5xx never gets here.
   if (
     process.env.NODE_ENV !== "production" &&
     (res === null || res.status === 404)
   ) {
+    clearOrderAttempt();
     const n = Math.floor(Math.random() * 900000) + 100000;
     return { orderNumber: `VPD-${new Date().getFullYear()}-${n}`, demo: true };
   }
 
-  if (res?.status === 409)
-    throw new OrderError(
-      "Disa produkte nuk janë më në stok ose çmimi ka ndryshuar. Kontrolloni shportën.",
-    );
-  if (res?.status === 429)
-    throw new OrderError("Shumë tentime. Provoni përsëri pas një minute.");
-  throw new OrderError(
-    "Porosia nuk u dërgua. Kontrolloni internetin dhe provoni përsëri, ose na telefononi.",
-  );
+  // Network error or timeout: the request may have reached the server.
+  if (res === null) throw orderError("unknown_outcome");
+
+  if (res.ok) {
+    let data: unknown = null;
+    try {
+      data = await res.json();
+    } catch {
+      // Cut off while reading: the order probably exists; resubmitting returns it.
+    }
+    const orderNumber =
+      data && typeof data === "object" && "order_number" in data
+        ? (data as { order_number: unknown }).order_number
+        : null;
+    if (typeof orderNumber !== "string" || !orderNumber) throw orderError("unknown_outcome");
+    clearOrderAttempt();
+    return { orderNumber, demo: false };
+  }
+
+  const err = await errorFromResponse(res, "/orders");
+  if (err.status >= 500) throw orderError("unknown_outcome");
+  if (err.status === 409) {
+    if (err.code === "idempotency_conflict") {
+      clearOrderAttempt();
+      throw orderError("idempotency_conflict");
+    }
+    throw orderError("cart_changed", err.extra?.productIds ?? []);
+  }
+  if (err.status === 429) throw orderError("rate_limited");
+  throw orderError("failed");
 }

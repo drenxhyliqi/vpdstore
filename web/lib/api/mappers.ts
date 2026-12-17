@@ -1,6 +1,8 @@
 /**
  * Pure functions from API wire shapes (`./types`, snake_case) to the camelCase types the components
  * already use. No fetching, no side effects, safe on the server and in the browser.
+ * Every image URL from the API goes through `safeImageUrl`: anything but a site-relative path or an
+ * allowed Cloudinary upload becomes `null`, so components show their own placeholder.
  */
 import type { CartItem, CartQuote, CartQuoteLine } from "@/lib/cart-store";
 import type { BannerSlide } from "@/lib/hero";
@@ -10,6 +12,7 @@ import type {
   ProductPage,
   SearchSuggestions,
 } from "@/lib/products";
+import { safeImageUrl } from "@/lib/image-url";
 import { site, type CategoryIcon, type NavCategory, type StoreInfo } from "@/lib/site";
 
 import type {
@@ -39,8 +42,8 @@ export function mapProductCard(p: ApiProductCard): ProductCardData {
     priceCents: p.price_cents,
     salePriceCents: p.sale_price_cents,
     inStock: p.in_stock,
-    imageUrl: p.image_url,
-    imageUrl2: p.image_url_2,
+    imageUrl: safeImageUrl(p.image_url),
+    imageUrl2: safeImageUrl(p.image_url_2),
   };
 }
 
@@ -50,16 +53,22 @@ export const mapProductCards = (items: ApiProductCard[]): ProductCardData[] =>
 const mapCategoryRef = (c: ApiCategoryRef) => ({ slug: c.slug, label: c.name });
 
 /**
- * `images` is the gallery in display order. When the API sends no gallery but the card has a main
- * photo, the gallery is that one photo, so `images[0]` matches the card. A product with no photo at
- * all gets `images: []` (the page shows its placeholder). Missing alt text falls back to the name.
+ * `images` is the gallery in display order, without URLs that fail `safeImageUrl`. When no gallery
+ * photo is left but the card has a main photo, the gallery is that one photo, so `images[0]` matches
+ * the card. A product with no photo at all gets `images: []` (the page shows its placeholder).
+ * Missing alt text falls back to the name.
  */
 export function mapProductDetail(p: ApiProductDetail): ProductDetail {
+  const safeGallery = p.images.flatMap((i) => {
+    const url = safeImageUrl(i.url);
+    return url ? [{ url, alt: i.alt }] : [];
+  });
+  const mainImage = safeImageUrl(p.image_url);
   const gallery =
-    p.images.length > 0
-      ? p.images
-      : p.image_url
-        ? [{ url: p.image_url, alt: null }]
+    safeGallery.length > 0
+      ? safeGallery
+      : mainImage
+        ? [{ url: mainImage, alt: null }]
         : [];
   return {
     ...mapProductCard(p),
@@ -125,7 +134,7 @@ export function mapCategory(c: ApiCategory): NavCategory {
     slug: c.slug,
     icon: toCategoryIcon(c.icon),
     blurb: c.blurb,
-    imageUrl: c.image_url,
+    imageUrl: safeImageUrl(c.image_url),
     children: c.children.map(mapCategory),
   };
 }
@@ -146,27 +155,29 @@ const ctaOf = (b: ApiBanner) =>
 
 /**
  * Banner → hero slide (see the plan on `BannerSlide` in `web/lib/hero.ts`). Returns null for a banner
- * this build can't show (photo layout without a photo, unknown layout), so one bad row never breaks
- * the hero; `mapBanners` drops those.
+ * this build can't show (photo layout without an allowed photo URL, unknown layout), so one bad row
+ * never breaks the hero; `mapBanners` drops those.
  */
 export function mapBanner(b: ApiBanner): BannerSlide | null {
   const id = `banner-${b.id}`;
+  const desktop = safeImageUrl(b.image_url);
+  const mobile = safeImageUrl(b.image_url_mobile);
   switch (b.layout) {
     case "image":
-      if (!b.image_url) return null;
+      if (!desktop) return null;
       return {
         kind: "image",
         id,
-        image: { desktop: b.image_url, mobile: b.image_url_mobile },
+        image: { desktop, mobile },
         alt: b.title,
         href: b.link_url,
       };
     case "scene":
-      if (!b.image_url) return null;
+      if (!desktop) return null;
       return {
         kind: "scene",
         id,
-        image: { desktop: b.image_url, mobile: b.image_url_mobile },
+        image: { desktop, mobile },
         focus: b.image_focus?.trim() || DEFAULT_FOCUS,
         eyebrow: b.eyebrow,
         title: b.title,
@@ -249,7 +260,7 @@ function mapQuoteLine(l: ApiCartQuoteLine): CartQuoteLine {
     productId: l.product_id,
     slug: l.slug,
     name: l.name,
-    image: l.image_url,
+    image: safeImageUrl(l.image_url),
     unitPriceCents: l.unit_price_cents,
     regularPriceCents: l.regular_price_cents,
     qty: l.quantity,

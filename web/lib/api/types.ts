@@ -1,5 +1,5 @@
 /**
- * Wire types for the FastAPI backend, exactly as `docs/api-contract.md` v1.2 defines them
+ * Wire types for the FastAPI backend, exactly as `docs/api-contract.md` v1.6 defines them
  * (snake_case, money in integer cents, ISO 8601 UTC times). This is the only file where wire shapes
  * live: components never import from here, they use the camelCase types produced by `./mappers`.
  * When the contract changes, change this file first and let the type checker find the mappers.
@@ -23,10 +23,26 @@ export type ApiErrorCode =
   | "rate_limited"
   | "invalid_status_transition"
   | "unauthorized"
-  | "forbidden";
+  | "forbidden"
+  | "method_not_allowed"
+  | "idempotency_conflict"
+  | "internal_error";
 
-/** Error body for every non-validation error. */
-export type ApiError = { detail: string; code: ApiErrorCode };
+/**
+ * `extra` per code (contract v1.6 error table). Present only for the codes that define it:
+ * `product_ids` for `out_of_stock` / `price_changed`, `from` / `to` for `invalid_status_transition`.
+ */
+export type ApiErrorExtra = {
+  product_ids?: number[];
+  from?: string;
+  to?: string;
+};
+
+/**
+ * Error body for every non-2xx response except 422 validation. `detail` is Albanian and safe to
+ * show the customer; `code` is always present.
+ */
+export type ApiError = { detail: string; code: ApiErrorCode; extra?: ApiErrorExtra };
 
 /** FastAPI's default 422 body (kept as-is by the API). */
 export type ApiValidationError = {
@@ -94,7 +110,9 @@ export type ApiProductSort =
   | "price_asc"
   | "price_desc"
   | "best_selling"
-  | "discount";
+  | "discount"
+  /** For `/kerko`: search ranking with `q`; the same as `newest` without it. */
+  | "relevance";
 
 export type ApiProductSlug = { slug: string; updated_at: string };
 
@@ -182,7 +200,10 @@ export type ApiCartQuoteResponse = {
   free_delivery_threshold_cents: number;
 };
 
-/** FROZEN: the body `placeOrder` in `web/lib/checkout.ts` sends to `POST /orders`. */
+/**
+ * FROZEN: the body `placeOrder` in `web/lib/checkout.ts` sends to `POST /orders`, always with an
+ * `Idempotency-Key: <UUID v4>` header (one key per order attempt, reused for the same body).
+ */
 export type ApiOrderRequest = {
   full_name: string;
   /** Digits only (a leading "+" is kept by checkout's normaliser). */

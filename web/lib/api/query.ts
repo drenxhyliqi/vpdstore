@@ -26,6 +26,7 @@ export const PRODUCT_SORTS: readonly ApiProductSort[] = [
   "price_desc",
   "best_selling",
   "discount",
+  "relevance",
 ];
 
 /**
@@ -35,6 +36,31 @@ export const PRODUCT_SORTS: readonly ApiProductSort[] = [
 export const DEFAULT_SORT: ApiProductSort = "newest";
 export const DEFAULT_PAGE_SIZE = 24;
 export const MAX_PAGE_SIZE = 48;
+
+/**
+ * Contract v1.6 input limits. Values past them would get a 422, so the client trims text to the
+ * limit and clamps numbers instead. Lengths are UTF-16 units, never more than the API's characters.
+ */
+export const QUERY_LIMITS = {
+  q: 200,
+  brand: 100,
+  category: 140,
+  /** Integer cents (1 000 000 €). */
+  maxPriceCents: 100_000_000,
+  maxPage: 10_000,
+} as const;
+
+/** NUL and other control characters are rejected by the API (422); they never come from typing. */
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/g;
+
+/** Trimmed text without control characters, cut to `max`; `undefined` when nothing is left. */
+function cleanText(v: string | null | undefined, max: number): string | undefined {
+  const t = v?.replace(CONTROL_CHARS, "").trim().slice(0, max).trim();
+  return t ? t : undefined;
+}
+
+const clampPrice = (v: number) => Math.min(QUERY_LIMITS.maxPriceCents, v);
+const clampPage = (v: number) => Math.min(QUERY_LIMITS.maxPage, Math.max(1, Math.floor(v)));
 
 const isSort = (v: string | null): v is ApiProductSort =>
   v !== null && (PRODUCT_SORTS as readonly string[]).includes(v);
@@ -53,26 +79,27 @@ const nonNegativeInt = (v: string | null): number | undefined => {
 
 /**
  * Query string for `GET /products` (wire names). Empty values and `false` flags are left out, so a
- * filter that is "off" never reaches the API. `sort`, `page` and `page_size` are always sent.
+ * filter that is "off" never reaches the API. `sort`, `page` and `page_size` are always sent. Values
+ * are kept inside `QUERY_LIMITS`, so a long pasted search or an edited URL never turns into a 422.
  */
 export function toProductSearchParams(query: ProductQuery): URLSearchParams {
   const p = new URLSearchParams();
-  const text = (key: string, v: string | undefined) => {
-    const t = v?.trim();
+  const text = (key: keyof typeof QUERY_LIMITS, v: string | undefined) => {
+    const t = cleanText(v, QUERY_LIMITS[key]);
     if (t) p.set(key, t);
   };
-  const int = (key: string, v: number | undefined) => {
-    if (v !== undefined && Number.isSafeInteger(v) && v >= 0) p.set(key, String(v));
+  const price = (key: string, v: number | undefined) => {
+    if (v !== undefined && Number.isSafeInteger(v) && v >= 0) p.set(key, String(clampPrice(v)));
   };
   text("category", query.category);
   text("q", query.q);
   if (query.onSale) p.set("on_sale", "true");
   if (query.inStock) p.set("in_stock", "true");
   text("brand", query.brand);
-  int("min_price", query.minPriceCents);
-  int("max_price", query.maxPriceCents);
+  price("min_price", query.minPriceCents);
+  price("max_price", query.maxPriceCents);
   p.set("sort", query.sort ?? DEFAULT_SORT);
-  p.set("page", String(Math.max(1, Math.floor(query.page ?? 1))));
+  p.set("page", String(clampPage(query.page ?? 1)));
   p.set(
     "page_size",
     String(Math.min(MAX_PAGE_SIZE, Math.max(1, Math.floor(query.pageSize ?? DEFAULT_PAGE_SIZE)))),
@@ -83,22 +110,22 @@ export function toProductSearchParams(query: ProductQuery): URLSearchParams {
 /** Reads a `ProductQuery` back from URL params (wire names); unknown or invalid values are dropped. */
 export function fromProductSearchParams(params: URLSearchParams): ProductQuery {
   const query: ProductQuery = {};
-  const category = params.get("category")?.trim();
+  const category = cleanText(params.get("category"), QUERY_LIMITS.category);
   if (category) query.category = category;
-  const q = params.get("q")?.trim();
+  const q = cleanText(params.get("q"), QUERY_LIMITS.q);
   if (q) query.q = q;
   if (params.get("on_sale") === "true") query.onSale = true;
   if (params.get("in_stock") === "true") query.inStock = true;
-  const brand = params.get("brand")?.trim();
+  const brand = cleanText(params.get("brand"), QUERY_LIMITS.brand);
   if (brand) query.brand = brand;
   const min = nonNegativeInt(params.get("min_price"));
-  if (min !== undefined) query.minPriceCents = min;
+  if (min !== undefined) query.minPriceCents = clampPrice(min);
   const max = nonNegativeInt(params.get("max_price"));
-  if (max !== undefined) query.maxPriceCents = max;
+  if (max !== undefined) query.maxPriceCents = clampPrice(max);
   const sort = params.get("sort");
   if (isSort(sort)) query.sort = sort;
   const page = positiveInt(params.get("page"));
-  if (page !== undefined) query.page = page;
+  if (page !== undefined) query.page = clampPage(page);
   const pageSize = positiveInt(params.get("page_size"));
   if (pageSize !== undefined) query.pageSize = Math.min(MAX_PAGE_SIZE, pageSize);
   return query;
