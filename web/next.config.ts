@@ -15,6 +15,14 @@ const nextConfig: NextConfig = {
   // Phones on the same Wi-Fi can open the dev server by the Mac's LAN address.
   allowedDevOrigins: ["192.168.*.*", "10.*.*.*", "172.*.*.*"],
   poweredByHeader: false,
+  // Cloudinary resizes product photos; local /public files are pre-sized. Vercel's image optimizer
+  // (a metered Hobby resource) is never called. Fewer widths = fewer Cloudinary transformations.
+  images: {
+    loader: "custom",
+    loaderFile: "./lib/image-loader.ts",
+    deviceSizes: [640, 828, 1080, 1440, 1920],
+    imageSizes: [96, 160, 256, 384],
+  },
 };
 
 export default nextConfig;

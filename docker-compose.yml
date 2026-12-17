@@ -9,6 +9,8 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      # Creates the vpd_test database on a fresh volume (see CLAUDE.md for existing volumes).
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U vpd -d vpd"]
       interval: 2s
@@ -22,6 +24,8 @@ services:
     env_file: ./api/.env
     environment:
       DATABASE_URL: postgresql+psycopg://vpd:vpd@db:5432/vpd
+      TEST_DATABASE_URL: postgresql+psycopg://vpd:vpd@db:5432/vpd_test
+      WEB_ORIGIN: http://localhost:${WEB_PORT:-3000}
     ports:
       - "8000:8000"
     volumes:
@@ -35,7 +39,9 @@ services:
       context: ./web
       dockerfile: Dockerfile.dev
     environment:
+      # Browser requests go to the host port; server-side (ISR) fetches use the compose network.
       NEXT_PUBLIC_API_URL: http://localhost:8000/api/v1
+      API_INTERNAL_URL: http://api:8000/api/v1
       WATCHPACK_POLLING: "true"
     ports:
       - "${WEB_PORT:-3000}:3000"
