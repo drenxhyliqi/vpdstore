@@ -1,0 +1,19 @@
+Porosi e re: {{ order.order_number }}
+Totali: {{ order.total_cents|eur }} (pagesa bëhet në dorëzim)
+
+Klienti: {{ order.customer_name }}
+Tel: {{ order.phone|phone }}
+{% if order.email %}
+Email: {{ order.email }}
+{% endif %}
+
+Adresa e dërgesës:
+{{ order.address }}
+{{ order.city }}
+{% if order.note %}
+
+Shënimi:
+{{ order.note }}
+{% endif %}
+
+{% include "_order_table.txt" %}

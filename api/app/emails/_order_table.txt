@@ -1,0 +1,10 @@
+{% for line in order.lines %}
+- {{ line.name }}{% if line.sku %} ({{ line.sku }}){% endif %}
+
+  {{ line.quantity }} x {{ line.unit_price_cents|eur }} = {{ line.line_total_cents|eur }}
+{% endfor %}
+
+Nëntotali: {{ order.subtotal_cents|eur }}
+Dërgesa: {% if order.delivery_fee_cents %}{{ order.delivery_fee_cents|eur }}{% else %}Falas{% endif %}
+
+Totali: {{ order.total_cents|eur }}

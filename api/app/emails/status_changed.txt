@@ -1,0 +1,21 @@
+VPD Store
+
+Përshëndetje, {{ order.customer_name }}
+{% if status == "confirmed" %}
+Porosia juaj {{ order.order_number }} është konfirmuar. Po e përgatisim për dërgesë.
+{% elif status == "shipped" %}
+Porosia juaj {{ order.order_number }} është nisur dhe do të arrijë së shpejti në adresën tuaj.
+{% else %}
+Porosia juaj {{ order.order_number }} është anuluar. Nëse nuk e keni kërkuar ju këtë, na telefononi.
+{% endif %}
+
+{% include "_order_table.txt" %}
+{% if status != "cancelled" %}
+
+Dërgesa: {{ order.address }}, {{ order.city }}
+Pagesa bëhet në dorëzim.
+{% endif %}
+{% if order.store_phone %}
+
+Për çdo pyetje na telefononi në {{ order.store_phone }}.
+{% endif %}

@@ -7,20 +7,27 @@
   open a new Session per request; `committing.session()` gives a committing session for setup and
   checks. Afterwards every commerce/catalogue table is TRUNCATEd. Only use it on a dedicated test
   database (the conftest guard already requires a name ending in `_test`).
+- `outbox` (autouse): emails never touch the network. The email module gets a recording
+  `httpx.MockTransport` and settings with no Resend key (disabled), whatever `api/.env` says.
+  `outbox.enable(...)` turns emails on with a test key; `outbox.respond` sets the reply.
 """
 
+import json
 import uuid
 from collections.abc import Callable, Iterator
 from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.config import Settings
 from app.core.db import DB_CONNECT_ARGS, get_db
 from app.core.ratelimit import SlidingWindowLimiter, get_order_limiter
 from app.main import app
+from app.services import email as email_service
 
 TRUNCATE = (
     "TRUNCATE order_status_history, order_items, orders, product_images, products, categories,"
@@ -34,6 +41,46 @@ def limiter() -> Iterator[SlidingWindowLimiter]:
     app.dependency_overrides[get_order_limiter] = lambda: fresh
     yield fresh
     app.dependency_overrides.pop(get_order_limiter, None)
+
+
+class Outbox:
+    """Records every request the email module makes; answers 200 unless told otherwise."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.monkeypatch = monkeypatch
+        self.requests: list[httpx.Request] = []
+        self.respond: Callable[[httpx.Request], httpx.Response] = lambda _r: httpx.Response(
+            200, json={"id": "test"}
+        )
+        monkeypatch.setattr(email_service, "TRANSPORT", httpx.MockTransport(self._handle))
+        self.configure(resend_api_key=None, store_notify_email=None)
+
+    def _handle(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        return self.respond(request)
+
+    def configure(self, **values: Any) -> Settings:
+        values.setdefault("email_from", "VPD Store <porosi@vpd.test>")
+        settings = Settings(_env_file=None, **values)  # type: ignore[call-arg]
+        self.monkeypatch.setattr(email_service, "get_settings", lambda: settings)
+        return settings
+
+    def enable(self, store_notify_email: str | None = "dyqani@vpd.test", **values: Any) -> Settings:
+        return self.configure(
+            resend_api_key="re_test_key", store_notify_email=store_notify_email, **values
+        )
+
+    @property
+    def payloads(self) -> list[dict[str, Any]]:
+        return [json.loads(r.content) for r in self.requests]
+
+    def recipients(self) -> list[str]:
+        return [p["to"][0] for p in self.payloads]
+
+
+@pytest.fixture(autouse=True)
+def outbox(monkeypatch: pytest.MonkeyPatch) -> Outbox:
+    return Outbox(monkeypatch)
 
 
 @pytest.fixture

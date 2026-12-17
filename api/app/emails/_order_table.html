@@ -1,0 +1,19 @@
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;font-size:14px;margin:16px 0;">
+<tr>
+<th align="left" style="padding:8px 6px;border-bottom:2px solid #E11218;">Produkti</th>
+<th align="center" style="padding:8px 6px;border-bottom:2px solid #E11218;">Sasia</th>
+<th align="right" style="padding:8px 6px;border-bottom:2px solid #E11218;white-space:nowrap;">Çmimi</th>
+<th align="right" style="padding:8px 6px;border-bottom:2px solid #E11218;white-space:nowrap;">Totali</th>
+</tr>
+{% for line in order.lines %}
+<tr>
+<td style="padding:8px 6px;border-bottom:1px solid #E5E5E5;">{{ line.name }}{% if line.sku %}<br><span style="color:#888888;font-size:12px;">{{ line.sku }}</span>{% endif %}</td>
+<td align="center" style="padding:8px 6px;border-bottom:1px solid #E5E5E5;">{{ line.quantity }}</td>
+<td align="right" style="padding:8px 6px;border-bottom:1px solid #E5E5E5;white-space:nowrap;">{{ line.unit_price_cents|eur }}</td>
+<td align="right" style="padding:8px 6px;border-bottom:1px solid #E5E5E5;white-space:nowrap;">{{ line.line_total_cents|eur }}</td>
+</tr>
+{% endfor %}
+<tr><td colspan="3" align="right" style="padding:8px 6px 2px;">Nëntotali</td><td align="right" style="padding:8px 6px 2px;white-space:nowrap;">{{ order.subtotal_cents|eur }}</td></tr>
+<tr><td colspan="3" align="right" style="padding:2px 6px;">Dërgesa</td><td align="right" style="padding:2px 6px;white-space:nowrap;">{% if order.delivery_fee_cents %}{{ order.delivery_fee_cents|eur }}{% else %}Falas{% endif %}</td></tr>
+<tr><td colspan="3" align="right" style="padding:8px 6px;font-weight:bold;font-size:16px;">Totali</td><td align="right" style="padding:8px 6px;font-weight:bold;font-size:16px;color:#E11218;white-space:nowrap;">{{ order.total_cents|eur }}</td></tr>
+</table>

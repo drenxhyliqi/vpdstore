@@ -1,0 +1,3 @@
+{% if order.note %}
+<p style="margin:16px 0 0;"><strong>Shënimi:</strong><br>{% for row in order.note.splitlines() %}{{ row }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
+{% endif %}
