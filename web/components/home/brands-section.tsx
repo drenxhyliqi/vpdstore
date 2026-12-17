@@ -23,7 +23,7 @@ export function BrandsSection() {
         className="-mx-3 flex snap-x snap-mandatory scroll-px-3 gap-3 overflow-x-auto px-3 pb-1 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-4 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-8 lg:gap-5 [&::-webkit-scrollbar]:hidden"
       >
         {brands.map((b) => (
-          <li key={b.slug} className="w-[38%] shrink-0 snap-start sm:w-auto">
+          <li key={b.id} className="w-[38%] shrink-0 snap-start sm:w-auto">
             <Link
               href={`/kerko?brand=${b.slug}`}
               aria-label={b.name}

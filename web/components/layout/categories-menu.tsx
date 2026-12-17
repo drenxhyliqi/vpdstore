@@ -11,7 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { navCategories } from "@/lib/site";
+import type { NavCategory } from "@/lib/site";
 
 import { CategoryIcon } from "./category-icon";
 
@@ -38,7 +38,7 @@ function MenuGlyph() {
  * Desktop categories: a light trigger (red icon chip + label) that opens a small mega menu:
  * category tiles with icon and hint on the left, a sale promo on the right.
  */
-export function CategoriesMenu() {
+export function CategoriesMenu({ categories }: { categories: NavCategory[] }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className="group/trigger inline-flex h-10 cursor-pointer items-center gap-2.5 rounded-full bg-surface py-1 pr-3.5 pl-1 text-[12.5px] font-semibold tracking-[0.06em] text-ink uppercase shadow-[inset_0_0_0_1px_rgba(26,26,26,.06)] transition-colors outline-none hover:bg-black/[.06] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink aria-expanded:bg-black/[.06]">
@@ -63,7 +63,7 @@ export function CategoriesMenu() {
               Blini sipas kategorisë
             </p>
             <div className="grid grid-cols-2 gap-1">
-              {navCategories.map((c) => (
+              {categories.map((c) => (
                 <DropdownMenuItem
                   key={c.slug}
                   render={<Link href={`/kategoria/${c.slug}`} />}

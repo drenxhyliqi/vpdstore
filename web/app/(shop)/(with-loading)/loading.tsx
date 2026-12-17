@@ -3,6 +3,11 @@ import Image from "next/image";
 /**
  * Simple loading screen while the next page is fetched: the VPD mark and a thin red bar.
  * Static, CSS-only; pages are pre-built, so it is usually seen only on slow connections.
+ *
+ * It lives in the `(with-loading)` route group on purpose: a loading boundary wraps the pages below
+ * it in Suspense, and a page that calls `notFound()` inside one answers 404 content with a 200
+ * status (Next.js streams the shell first). Pages that can 404 (`/produkti/[slug]`, later
+ * `/kategoria/...`) therefore sit outside this group, so unknown slugs get a real, cached 404.
  */
 export default function ShopLoading() {
   return (

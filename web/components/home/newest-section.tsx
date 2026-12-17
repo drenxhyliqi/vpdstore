@@ -1,5 +1,5 @@
 import { ProductCard } from "@/components/product/product-card";
-import { demoNewestProducts } from "@/lib/products";
+import type { ProductCardData } from "@/lib/products";
 import { homePromos } from "@/lib/promos";
 
 import { PromoBanner } from "./promo-banner";
@@ -8,8 +8,8 @@ import { SectionHeading } from "./section-heading";
 const MAX_CARDS = 12;
 
 /** Two wide promo banners, then the newest products grid. */
-export function NewestSection() {
-  const products = demoNewestProducts.slice(0, MAX_CARDS);
+export function NewestSection({ products: all }: { products: ProductCardData[] }) {
+  const products = all.slice(0, MAX_CARDS);
 
   return (
     <>

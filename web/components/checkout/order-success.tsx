@@ -10,11 +10,10 @@ import {
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
-import { site } from "@/lib/site";
-
 const ORDER_RE = /^VPD-\d{4}-\d{3,8}$/;
 
-export function OrderSuccess() {
+/** `phone` is the store phone from `getPublicSettings()`, passed by the static page. */
+export function OrderSuccess({ phone }: { phone: string }) {
   const params = useSearchParams();
   const raw = params.get("nr") ?? "";
   const orderNumber = ORDER_RE.test(raw) ? raw : null;
@@ -77,10 +76,10 @@ export function OrderSuccess() {
       <p className="text-[14px] text-neutral-500">
         Keni pyetje? Na telefononi në{" "}
         <a
-          href={`tel:${site.phone.replace(/\s/g, "")}`}
+          href={`tel:${phone.replace(/\s/g, "")}`}
           className="font-semibold text-ink underline underline-offset-2 hover:text-brand"
         >
-          {site.phone}
+          {phone}
         </a>
         .
       </p>

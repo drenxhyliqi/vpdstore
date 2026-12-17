@@ -49,7 +49,6 @@ export function CartLine({
             alt=""
             fill
             sizes="112px"
-            unoptimized
             className="object-cover"
           />
         ) : (

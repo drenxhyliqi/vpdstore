@@ -1,5 +1,8 @@
-// Wide promo banners on the homepage. Static for now; in Phase 4 they come from the admin "Banerat".
+// Wide promo banners on the homepage. Decision D3: typed records in code for now, shaped like a
+// future admin-managed table row (stable `id`), so they can move to an endpoint without touching
+// components.
 export type PromoBanner = {
+  /** Stable record id (future admin row id). */
   id: string;
   eyebrow: string;
   title: string;
@@ -16,7 +19,7 @@ export type PromoBanner = {
 
 export const homePromos: PromoBanner[] = [
   {
-    id: "friteza",
+    id: "promo-friteza",
     eyebrow: "Ofertë në zbritje",
     title: "Friteza me ajër",
     text: "Gatim më i shëndetshëm, me pak ose aspak vaj.",
@@ -27,7 +30,7 @@ export const homePromos: PromoBanner[] = [
     icon: "waves",
   },
   {
-    id: "espresso",
+    id: "promo-espresso",
     eyebrow: "E re në VPD",
     title: "Makinë kafeje espresso",
     text: "Kafeja e preferuar si në kafene, çdo mëngjes në shtëpi.",

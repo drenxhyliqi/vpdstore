@@ -30,7 +30,6 @@ import {
 } from "@/lib/checkout";
 import { TwoColumnSkeleton } from "@/components/skeletons/skeleton";
 import { formatPrice } from "@/lib/format";
-import { site } from "@/lib/site";
 
 import { CONTROL, describe, Field } from "./field";
 import { OrderSummary, OrderSummaryMobile, orderTotal } from "./order-summary";
@@ -57,7 +56,8 @@ function readDraft(): CheckoutValues {
   }
 }
 
-export function CheckoutWizard() {
+/** `phone` is the store phone from `getPublicSettings()`, passed by the static checkout page. */
+export function CheckoutWizard({ phone }: { phone: string }) {
   const hydrated = useCartHydrated();
   const items = useCart((s) => s.items);
   const clearCart = useCart((s) => s.clear);
@@ -410,10 +410,10 @@ export function CheckoutWizard() {
               >
                 {submitError}{" "}
                 <a
-                  href={`tel:${site.phone.replace(/\s/g, "")}`}
+                  href={`tel:${phone.replace(/\s/g, "")}`}
                   className="font-semibold underline underline-offset-2"
                 >
-                  {site.phone}
+                  {phone}
                 </a>
               </div>
             )}

@@ -52,7 +52,22 @@ function TallTile({
   );
 }
 
-export function CategoriesSection() {
+/**
+ * Featured tiles (decision D3, `web/lib/featured-categories.ts`). `activeSlugs` are the categories
+ * the API serves (`GET /categories`, shared with the header): a tile whose category was deactivated
+ * is hidden instead of linking to a 404.
+ */
+export function CategoriesSection({
+  activeSlugs,
+}: {
+  activeSlugs: ReadonlySet<string>;
+}) {
+  const tiles = featuredCategories
+    .filter((c) => activeSlugs.has(c.slug))
+    .slice(0, 4);
+  const wide = activeSlugs.has(wideCategory.slug) ? wideCategory : null;
+  if (tiles.length === 0 && !wide) return null;
+
   return (
     <section
       aria-labelledby="kategorite-title"
@@ -65,41 +80,43 @@ export function CategoriesSection() {
       />
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 lg:gap-5">
-        {featuredCategories.slice(0, 4).map((c, i) => (
-          <TallTile key={c.slug} category={c} priority={i < 2} />
+        {tiles.map((c, i) => (
+          <TallTile key={c.id} category={c} priority={i < 2} />
         ))}
 
-        <Link
-          href={`/kategoria/${wideCategory.slug}`}
-          className={`${TILE} col-span-2 flex min-h-[200px] items-center bg-[radial-gradient(90%_140%_at_0%_0%,#ff4a4f_0%,transparent_55%),linear-gradient(135deg,var(--color-brand),var(--color-brand-deep))] lg:col-span-4 lg:min-h-[260px]`}
-        >
-          {/* The photo fades into the red background, so the two halves read as one card. */}
-          <span className="absolute inset-y-0 right-0 -z-10 w-[62%] overflow-hidden [mask-image:linear-gradient(90deg,transparent,#000_45%)] max-sm:w-[50%]">
-            <Image
-              src={wideCategory.imageUrl}
-              alt=""
-              fill
-              sizes="(min-width: 1024px) 52vw, 50vw"
-              unoptimized
-              className={ZOOM}
-            />
-          </span>
-          <span className="grid max-w-[56%] gap-2 px-5 py-6 sm:gap-3 sm:px-8 lg:max-w-[44%] lg:px-12">
-            <span className="text-[11.5px] font-semibold tracking-[0.08em] text-white/80 uppercase">
-              Kategoria e javës
+        {wide && (
+          <Link
+            href={`/kategoria/${wide.slug}`}
+            className={`${TILE} col-span-2 flex min-h-[200px] items-center bg-[radial-gradient(90%_140%_at_0%_0%,#ff4a4f_0%,transparent_55%),linear-gradient(135deg,var(--color-brand),var(--color-brand-deep))] lg:col-span-4 lg:min-h-[260px]`}
+          >
+            {/* The photo fades into the red background, so the two halves read as one card. */}
+            <span className="absolute inset-y-0 right-0 -z-10 w-[62%] overflow-hidden [mask-image:linear-gradient(90deg,transparent,#000_45%)] max-sm:w-[50%]">
+              <Image
+                src={wide.imageUrl}
+                alt=""
+                fill
+                sizes="(min-width: 1024px) 52vw, 50vw"
+                unoptimized
+                className={ZOOM}
+              />
             </span>
-            <span className="text-[clamp(24px,3.2vw,48px)] leading-none font-bold tracking-[-0.035em]">
-              {wideCategory.label}
+            <span className="grid max-w-[56%] gap-2 px-5 py-6 sm:gap-3 sm:px-8 lg:max-w-[44%] lg:px-12">
+              <span className="text-[11.5px] font-semibold tracking-[0.08em] text-white/80 uppercase">
+                Kategoria e javës
+              </span>
+              <span className="text-[clamp(24px,3.2vw,48px)] leading-none font-bold tracking-[-0.035em]">
+                {wide.label}
+              </span>
+              <span className="hidden max-w-[40ch] text-[15px] leading-relaxed text-white/80 sm:block">
+                {wide.tagline}
+              </span>
+              <span className="mt-2 inline-flex h-10 w-fit items-center gap-2 rounded-full bg-white px-5 text-[13.5px] font-semibold text-brand transition-[gap] duration-300 group-hover/cat:gap-3 sm:h-12 sm:px-6 sm:text-[14px]">
+                Shiko kategorinë
+                <ArrowRight className="size-4" aria-hidden />
+              </span>
             </span>
-            <span className="hidden max-w-[40ch] text-[15px] leading-relaxed text-white/80 sm:block">
-              {wideCategory.tagline}
-            </span>
-            <span className="mt-2 inline-flex h-10 w-fit items-center gap-2 rounded-full bg-white px-5 text-[13.5px] font-semibold text-brand transition-[gap] duration-300 group-hover/cat:gap-3 sm:h-12 sm:px-6 sm:text-[14px]">
-              Shiko kategorinë
-              <ArrowRight className="size-4" aria-hidden />
-            </span>
-          </span>
-        </Link>
+          </Link>
+        )}
       </div>
     </section>
   );

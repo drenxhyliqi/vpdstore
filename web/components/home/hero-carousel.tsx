@@ -3,7 +3,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { heroSlides } from "@/lib/hero";
+import type { HeroSlide as Slide } from "@/lib/hero";
 import { cn } from "@/lib/utils";
 
 import { HeroSlide } from "./hero-slide";
@@ -11,11 +11,11 @@ import { HeroSlide } from "./hero-slide";
 const AUTOPLAY_MS = 6000;
 
 /** Swipe/scroll-snap hero slider with dot navigation. All work happens in the browser. */
-export function HeroCarousel() {
+export function HeroCarousel({ slides }: { slides: Slide[] }) {
   const track = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(false);
-  const total = heroSlides.length;
+  const total = slides.length;
 
   const goTo = useCallback(
     (i: number) => {
@@ -47,13 +47,20 @@ export function HeroCarousel() {
 
   // Gentle autoplay: stops while hovered or focused, when the tab is hidden, or if the user prefers less motion.
   useEffect(() => {
-    if (paused || window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+    if (
+      total < 2 ||
+      paused ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
       return;
     const id = window.setInterval(() => {
       if (!document.hidden) goTo(active + 1);
     }, AUTOPLAY_MS);
     return () => window.clearInterval(id);
-  }, [active, paused, goTo]);
+  }, [active, paused, goTo, total]);
+
+  // No active banner: the homepage simply starts with the next section.
+  if (total === 0) return null;
 
   return (
     <section
@@ -70,7 +77,7 @@ export function HeroCarousel() {
           ref={track}
           className="flex aspect-[40/21] snap-x md:aspect-[80/21] snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain touch-pan-x touch-pan-y select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          {heroSlides.map((slide, i) => (
+          {slides.map((slide, i) => (
             <HeroSlide key={slide.id} slide={slide} index={i} total={total} />
           ))}
         </div>
@@ -102,7 +109,7 @@ export function HeroCarousel() {
         role="group"
         aria-label="Zgjidh bannerin"
       >
-        {heroSlides.map((slide, i) => (
+        {slides.map((slide, i) => (
           <button
             key={slide.id}
             type="button"

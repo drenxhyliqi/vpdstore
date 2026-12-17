@@ -11,21 +11,37 @@ import { ProductGallery } from "@/components/product/product-gallery";
 import { ProductPurchase } from "@/components/product/product-purchase";
 import { ShareLinks } from "@/components/product/share-links";
 import {
-  demoProductDetails,
-  discountPercent,
-  getDemoProduct,
-  getDemoRelated,
-} from "@/lib/products";
-import { navCategories } from "@/lib/site";
+  getProduct,
+  getProductSlugs,
+  getPublicSettings,
+} from "@/lib/api/server";
+import { discountPercent } from "@/lib/products";
 
 type Params = { slug: string };
 
-// Every product page is pre-rendered at build time (no server work per visit). When the catalogue
-// API lands this switches to ISR with on-demand revalidation from the admin (PLAN.md Phase 5).
-export const dynamicParams = false;
+/**
+ * ISR. Every active product is pre-rendered at build time from `GET /products/slugs`. A product
+ * created later renders on its first visit and is then cached like the others (`dynamicParams`);
+ * an unknown slug is a cached 404. Freshness comes from `revalidateTag("product:<slug>")` etc.
+ * This route must stay outside a `loading.tsx` boundary, or `notFound()` answers with status 200
+ * (see `app/(shop)/(with-loading)/loading.tsx`).
+ */
+export const dynamicParams = true;
 
-export function generateStaticParams(): Params[] {
-  return demoProductDetails.map((p) => ({ slug: p.slug }));
+export async function generateStaticParams(): Promise<Params[]> {
+  const slugs = await getProductSlugs();
+  return slugs.map(({ slug }) => ({ slug }));
+}
+
+/** `/kategoria/<root>/.../<slug>` for each level of the API's breadcrumb path. */
+function categoryHrefs(path: { slug: string }[]): string[] {
+  return path.map(
+    (_, i) =>
+      `/kategoria/${path
+        .slice(0, i + 1)
+        .map((c) => c.slug)
+        .join("/")}`,
+  );
 }
 
 export async function generateMetadata({
@@ -34,15 +50,17 @@ export async function generateMetadata({
   params: Promise<Params>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const product = getDemoProduct(slug);
-  if (!product) return {};
+  // Same cached, deduplicated call as the page below.
+  const product = await getProduct(slug);
+  if (!product) notFound();
+  const image = product.images[0];
   return {
     title: product.name,
     description: product.shortDescription,
     openGraph: {
       title: product.name,
       description: product.shortDescription,
-      images: [product.images[0]],
+      images: image ? [image] : undefined,
     },
   };
 }
@@ -53,12 +71,19 @@ export default async function ProductPage({
   params: Promise<Params>;
 }) {
   const { slug } = await params;
-  const product = getDemoProduct(slug);
+  const [product, settings] = await Promise.all([
+    getProduct(slug),
+    getPublicSettings(),
+  ]);
   if (!product) notFound();
 
-  const category = navCategories.find((c) => c.slug === product.categorySlug);
+  const crumbs = product.breadcrumbs.length
+    ? product.breadcrumbs
+    : [{ slug: product.categorySlug, label: product.categoryName }];
+  const crumbHrefs = categoryHrefs(crumbs);
+  const categoryHref = crumbHrefs[crumbHrefs.length - 1];
   const off = discountPercent(product);
-  const related = getDemoRelated(product);
+  const related = product.related;
   const path = `/produkti/${product.slug}`;
 
   return (
@@ -67,9 +92,7 @@ export default async function ProductPage({
         <Breadcrumbs
           items={[
             { label: "Kryefaqja", href: "/" },
-            ...(category
-              ? [{ label: category.label, href: `/kategoria/${category.slug}` }]
-              : []),
+            ...crumbs.map((c, i) => ({ label: c.label, href: crumbHrefs[i] })),
             { label: product.name },
           ]}
         />
@@ -77,6 +100,7 @@ export default async function ProductPage({
         <div className="mt-5 grid gap-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-12 xl:gap-16">
           <ProductGallery
             images={product.images}
+            alts={product.imageAlts}
             name={product.name}
             badge={off !== null ? `−${off}%` : null}
           />
@@ -86,16 +110,18 @@ export default async function ProductPage({
               <h1 className="text-[clamp(26px,2.8vw,42px)] leading-[1.08] font-bold tracking-[-0.03em] text-ink text-balance">
                 {product.name}
               </h1>
-              <p className="max-w-[52ch] text-[15.5px] leading-relaxed text-neutral-600">
-                {product.shortDescription}
-              </p>
+              {product.shortDescription && (
+                <p className="max-w-[52ch] text-[15.5px] leading-relaxed text-neutral-600">
+                  {product.shortDescription}
+                </p>
+              )}
             </div>
 
             <ProductPurchase
               productId={product.id}
               slug={product.slug}
               name={product.name}
-              image={product.images[0]}
+              image={product.images[0] ?? null}
               priceCents={product.priceCents}
               salePriceCents={product.salePriceCents}
               stock={product.stock}
@@ -126,17 +152,21 @@ export default async function ProductPage({
                 <dt className="font-semibold text-ink">Kodi:</dt>
                 <dd className="text-neutral-600">{product.sku}</dd>
               </div>
-              {category && (
+              <div className="flex gap-2">
+                <dt className="font-semibold text-ink">Kategoria:</dt>
+                <dd>
+                  <Link
+                    href={categoryHref}
+                    className="text-neutral-600 underline-offset-4 hover:text-brand hover:underline"
+                  >
+                    {product.categoryName}
+                  </Link>
+                </dd>
+              </div>
+              {product.brand && (
                 <div className="flex gap-2">
-                  <dt className="font-semibold text-ink">Kategoria:</dt>
-                  <dd>
-                    <Link
-                      href={`/kategoria/${category.slug}`}
-                      className="text-neutral-600 underline-offset-4 hover:text-brand hover:underline"
-                    >
-                      {category.label}
-                    </Link>
-                  </dd>
+                  <dt className="font-semibold text-ink">Marka:</dt>
+                  <dd className="text-neutral-600">{product.brand}</dd>
                 </div>
               )}
             </dl>
@@ -159,25 +189,27 @@ export default async function ProductPage({
               {product.description}
             </p>
           </div>
-          <div>
-            <h3 className="mb-4 text-[13px] font-semibold tracking-[0.08em] text-neutral-500 uppercase">
-              Karakteristikat
-            </h3>
-            <ul className="grid gap-2.5">
-              {product.features.map((f) => (
-                <li
-                  key={f}
-                  className="flex items-start gap-2.5 text-[15px] text-ink"
-                >
-                  <span
-                    className="mt-2 size-1.5 shrink-0 rounded-full bg-brand"
-                    aria-hidden
-                  />
-                  {f}
-                </li>
-              ))}
-            </ul>
-          </div>
+          {product.features.length > 0 && (
+            <div>
+              <h3 className="mb-4 text-[13px] font-semibold tracking-[0.08em] text-neutral-500 uppercase">
+                Karakteristikat
+              </h3>
+              <ul className="grid gap-2.5">
+                {product.features.map((f, i) => (
+                  <li
+                    key={`${i}:${f}`}
+                    className="flex items-start gap-2.5 text-[15px] text-ink"
+                  >
+                    <span
+                      className="mt-2 size-1.5 shrink-0 rounded-full bg-brand"
+                      aria-hidden
+                    />
+                    {f}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
       </div>
 
@@ -189,7 +221,7 @@ export default async function ProductPage({
           <SectionHeading
             id="ngjashme-title"
             title="Produkte të ngjashme"
-            href={category ? `/kategoria/${category.slug}` : "/kerko"}
+            href={categoryHref}
           />
           <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-6 lg:gap-5">
             {related.map((p) => (
@@ -199,7 +231,7 @@ export default async function ProductPage({
         </section>
       )}
 
-      <TrustSection />
+      <TrustSection phone={settings.phone} />
     </main>
   );
 }
