@@ -1,4 +1,4 @@
-# VPD Store API contract — v1.8 (2026-12-17)
+# VPD Store API contract — v1.9 (2026-12-17)
 
 Single source of truth for request/response shapes between `api/` and `web/`. Only the orchestrator
 edits this file; agents propose changes in their reports. Any change after v1 bumps the version
@@ -168,6 +168,11 @@ merged in first-seen order; a merged quantity above 10 → 422. Quote never rese
     409 stock, 429, honeypot) store no key, so the customer can fix and resend with the same key.
   - On 409 `idempotency_conflict` the client keeps the key and tells the customer the order was
     most likely already placed and to call the store; it never switches to a new key by itself.
+- **Emails:** only a newly created order (not a replay, honeypot, 409 or 422) schedules, after the
+  commit, a customer confirmation (if `email` was given) and a store alert. They run in a background
+  task with one attempt and no retry; an email failure never changes the 201. The store alert goes to
+  the private setting `store_notify_email` (never part of `/settings/public`; edited by admin in
+  Wave 3), falling back to the env `STORE_NOTIFY_EMAIL`. With no `RESEND_API_KEY`, nothing is sent.
 - Checkout **never retries automatically.** On status 0 (network/timeout) or 500 the outcome is
   unknown: show that the order may have gone through, keep the form and the same key, and let
   the customer retry manually (safe because of the key) or call the store.
@@ -218,6 +223,7 @@ D3 banners from DB, promos/brands/featured tiles stay in `web/lib/` · D4 `short
 `features` JSONB · D5 honeypot fake success.
 
 ## Changelog
+- v1.9: order emails (when they are sent, no retry), private `store_notify_email` setting.
 - v1.8: quote line details (`unavailable`/`insufficient_stock`/unknown id, `price_changed` reserved), empty quote allowed, merged qty > 10 → 422, rate-limit order of checks, storefront URL scheme.
 - v1.7: `bad_request` code; slug max 220 (products) / 140 (categories); search whitespace rule; idempotency is cart-only, keys retired after success, server enforcement with advisory lock + request hash, keys kept for the life of the order.
 - v1.6: CORS on every response incl. 500, method/header allow-lists, `method_not_allowed` / `idempotency_conflict` / `internal_error` codes, input limits, slug format, docs off in production, `Idempotency-Key` + no-auto-retry checkout rule, revalidate secret ≥ 32 chars and tag length.
