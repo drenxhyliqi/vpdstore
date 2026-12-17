@@ -16,7 +16,7 @@ UtcDateTime = Annotated[datetime, PlainSerializer(_utc_iso, return_type=str, whe
 CategoryIconName = Literal["kitchen", "home", "garden", "decor", "care", "appliances"]
 BannerLayout = Literal["image", "scene", "promo"]
 BannerTone = Literal["red", "ink", "light"]
-ProductSort = Literal["newest", "price_asc", "price_desc", "best_selling", "discount"]
+ProductSort = Literal["newest", "price_asc", "price_desc", "best_selling", "discount", "relevance"]
 
 # Input types for admin forms (decision D4), kept next to the output shapes so both agree.
 Feature = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]

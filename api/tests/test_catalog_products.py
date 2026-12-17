@@ -193,6 +193,7 @@ def sortable(db: Session, at_now) -> None:
         ("price_desc", ["e", "c", "d", "b", "a"]),
         ("best_selling", ["b", "d", "c", "a", "e"]),  # ties (a, c at 5) by id desc
         ("discount", ["b", "c", "e", "d", "a"]),  # no discount: id desc
+        ("relevance", ["d", "c", "b", "a", "e"]),  # no q: same as newest
     ],
 )
 def test_sorts(client: TestClient, sortable, sort: str, expected: list[str]) -> None:

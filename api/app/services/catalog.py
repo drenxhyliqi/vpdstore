@@ -20,6 +20,7 @@ from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import ColumnElement, Float, and_, case, cast, func, or_, select
 from sqlalchemy.orm import Session, load_only, selectinload
 
+from app.core.errors import not_found
 from app.models import Banner, Category, Product, ProductImage, Setting
 from app.schemas.catalog import (
     BannerOut,
@@ -237,11 +238,8 @@ class ProductQuery:
     page_size: int = 24
 
 
-class CategoryNotFound(Exception):
-    pass
-
-
-def _order_by(sort: ProductSort, now: datetime) -> list[Any]:
+def _order_by(sort: ProductSort, now: datetime, q: str = "") -> list[Any]:
+    """`q` is the cleaned search query; `relevance` without it falls back to `newest`."""
     match sort:
         case "price_asc":
             return [effective_price_expr(now).asc(), Product.id.asc()]
@@ -251,19 +249,21 @@ def _order_by(sort: ProductSort, now: datetime) -> list[Any]:
             return [Product.sold_count.desc(), Product.id.desc()]
         case "discount":
             return [discount_ratio_expr(now).desc(), Product.id.desc()]
-        case _:  # newest
+        case "relevance" if q:
+            return [*search.name_rank(Product.name, q), Product.id.desc()]
+        case _:  # newest, and relevance without q
             return [Product.created_at.desc(), Product.id.desc()]
 
 
 def list_products(db: Session, params: ProductQuery, now: datetime) -> tuple[list[ProductCard], int]:
-    """Raises CategoryNotFound when `params.category` is not a visible category slug."""
+    """Raises `not_found` when `params.category` is not a visible category slug."""
     index = load_category_index(db)
     filters = _visible(index)
 
     if params.category:
         category = index.visible_by_slug(params.category)
         if category is None:
-            raise CategoryNotFound(params.category)
+            raise not_found("Kategoria nuk u gjet.")
         filters.append(Product.category_id.in_(index.subtree_ids(category.id)))
 
     q = search.clean_query(params.q)
@@ -282,7 +282,7 @@ def list_products(db: Session, params: ProductQuery, now: datetime) -> tuple[lis
     if params.max_price is not None:
         filters.append(effective_price_expr(now) <= params.max_price)
 
-    order = _order_by(params.sort, now)
+    order = _order_by(params.sort, now, q)
 
     offset = (params.page - 1) * params.page_size
     products = db.scalars(
