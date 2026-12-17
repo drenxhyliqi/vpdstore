@@ -88,7 +88,7 @@ def upgrade() -> None:
     sa.Column('product_id', sa.Integer(), nullable=False),
     sa.Column('url', sa.String(length=500), nullable=False),
     sa.Column('cloudinary_public_id', sa.String(length=255), nullable=True),
-    sa.Column('alt', sa.String(length=200), server_default='', nullable=False),
+    sa.Column('alt', sa.String(length=200), nullable=True),
     sa.Column('sort_order', sa.Integer(), server_default='0', nullable=False),
     sa.ForeignKeyConstraint(['product_id'], ['products.id'], name=op.f('fk_product_images_product_id_products'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_product_images'))

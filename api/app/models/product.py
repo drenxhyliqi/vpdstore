@@ -102,7 +102,7 @@ class ProductImage(Base):
     url: Mapped[str] = mapped_column(String(500))
     # Null for the dev seed's local files; set for Cloudinary uploads.
     cloudinary_public_id: Mapped[str | None] = mapped_column(String(255))
-    alt: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    alt: Mapped[str | None] = mapped_column(String(200))
     sort_order: Mapped[int] = mapped_column(default=0, server_default="0")
 
     product: Mapped[Product] = relationship(back_populates="images", lazy="raise")
