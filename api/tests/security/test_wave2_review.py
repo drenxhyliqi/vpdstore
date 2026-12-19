@@ -273,14 +273,12 @@ NON_FINITE = [
 ]
 
 
-@pytest.mark.xfail(strict=True, reason="W2-I1: the 422 body echoes input it cannot encode -> 500")
 @pytest.mark.parametrize("raw_body", NON_FINITE)
 def test_non_finite_numbers_on_quote_are_4xx(raw: TestClient, raw_body: str) -> None:
     r = raw.post(f"{API}/cart/quote", content=raw_body, headers={"Content-Type": "application/json"})
     assert r.status_code == 422
 
 
-@pytest.mark.xfail(strict=True, reason="W2-I1: NaN/Infinity echoed in the 422 body -> 500")
 def test_non_finite_numbers_on_orders_are_4xx(raw: TestClient) -> None:
     b = json.dumps(body([(1, 1)])).replace('"quantity": 1', '"quantity": NaN')
     assert post(raw, b).status_code == 422
@@ -322,7 +320,6 @@ def test_odd_text_never_500s(raw: TestClient, db: Session, field: str, value: st
     assert r.status_code in (201, 422), (r.status_code, r.text[:200])
 
 
-@pytest.mark.xfail(strict=True, reason="W2-I1: a lone surrogate is echoed in the 422 -> 500")
 def test_lone_surrogate_is_4xx(raw: TestClient, db: Session) -> None:
     p = make_product(db, stock_qty=5)
     db.commit()
@@ -330,7 +327,6 @@ def test_lone_surrogate_is_4xx(raw: TestClient, db: Session) -> None:
     assert r.status_code == 422
 
 
-@pytest.mark.xfail(strict=True, reason="W2-I2: no body size limit; the 422 echoes the whole input")
 def test_large_body_is_refused_without_echoing_it(raw: TestClient) -> None:
     big = json.dumps({"items": [], "pad": "a" * 2_000_000})
     r = raw.post(f"{API}/cart/quote", content=big, headers={"Content-Type": "application/json"})
@@ -513,7 +509,6 @@ def test_failed_send_keeps_201_and_logs_no_address(
 # --- Logging: app INFO/WARNING lines must reach the process output -----------------------------------
 
 
-@pytest.mark.xfail(strict=True, reason="W2-I3: no logging config; app.* INFO lines are dropped")
 def test_app_info_lines_reach_stderr_under_uvicorn_logging() -> None:
     """Runs in a fresh interpreter (pytest installs its own root handlers): import the app, apply
     uvicorn's default logging config as `uvicorn app.main:app` does, then log one INFO line."""

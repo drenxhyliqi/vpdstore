@@ -18,15 +18,26 @@ Concurrency tests (e.g. two orders racing for the last item with SELECT ... FOR 
 `db`: everything there is one uncommitted transaction on one connection. Commerce adds its own
 committing fixture with separate connections and explicit cleanup; keep this one rollback-only.
 
+Autouse guards for every test (subdirectory conftests run after these and may override them):
+- `_no_real_email`: the email module gets an `httpx.MockTransport` that fails the test if it is
+  ever called, and settings with no Resend key (emails disabled), whatever `api/.env` says.
+  `tests/commerce/conftest.py::outbox` and `tests/security/conftest.py::mailbox` replace both.
+- `_fresh_order_limiter`: a new order rate limiter (the real 5/minute) per test, so tests never
+  share counts. Commerce's `limiter`/`use_limiter` and QA's `qa_limiter` override it.
+- `_app_logs_propagate`: `configure_logging()` sets `propagate=False` on the `app` logger; tests
+  turn it back on so pytest's `caplog` (a root handler) sees `app.*` records.
+
 Factories for test data live in `tests/factories.py`.
 """
 
+import logging
 import os
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 
+import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -35,8 +46,17 @@ from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings
 from app.core.db import DB_CONNECT_ARGS, get_db
+from app.core.logging import APP_LOGGER
+from app.core.ratelimit import (
+    ORDER_RATE_LIMIT,
+    ORDER_RATE_WINDOW_SECONDS,
+    SlidingWindowLimiter,
+    get_order_limiter,
+)
 from app.main import app
+from app.services import email as email_service
 from app.services.catalog import get_now
 
 API_DIR = Path(__file__).resolve().parents[1]
@@ -52,6 +72,33 @@ def _test_database_url() -> str:
             returncode=2,
         )
     return url
+
+
+@pytest.fixture(autouse=True)
+def _no_real_email(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"test tried to send email to {request.url}")
+
+    monkeypatch.setattr(email_service, "TRANSPORT", httpx.MockTransport(refuse))
+    disabled = Settings(_env_file=None, resend_api_key=None)  # type: ignore[call-arg]
+    monkeypatch.setattr(email_service, "get_settings", lambda: disabled)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_order_limiter() -> Iterator[SlidingWindowLimiter]:
+    fresh = SlidingWindowLimiter(ORDER_RATE_LIMIT, ORDER_RATE_WINDOW_SECONDS)
+    app.dependency_overrides[get_order_limiter] = lambda: fresh
+    yield fresh
+    app.dependency_overrides.pop(get_order_limiter, None)
+
+
+@pytest.fixture(autouse=True)
+def _app_logs_propagate() -> Iterator[None]:
+    log = logging.getLogger(APP_LOGGER)
+    before = log.propagate
+    log.propagate = True
+    yield
+    log.propagate = before
 
 
 @pytest.fixture(scope="session")

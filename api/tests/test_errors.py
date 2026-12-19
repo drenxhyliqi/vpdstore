@@ -71,18 +71,20 @@ def test_unhandled_error_is_hidden_and_logged(error_client: TestClient, caplog) 
     assert record.exc_info is not None and "secret connection string" in str(record.exc_info[1])
 
 
-def test_validation_keeps_fastapi_default(error_client: TestClient) -> None:
+def test_validation_keeps_fastapi_shape_without_input(error_client: TestClient) -> None:
     r = error_client.get("/typed", params={"n": "x"})
     assert r.status_code == 422
     body = r.json()
     assert set(body) == {"detail"} and isinstance(body["detail"], list)
     assert body["detail"][0]["loc"] == ["query", "n"]
+    assert set(body["detail"][0]) == {"type", "loc", "msg"}  # never `input`/`ctx` (contract v1.10)
 
 
-def test_real_app_validation_keeps_default_shape(client: TestClient) -> None:
+def test_real_app_validation_keeps_shape(client: TestClient) -> None:
     r = client.get("/api/v1/products", params={"page": 0})
     assert r.status_code == 422
     assert set(r.json()) == {"detail"} and isinstance(r.json()["detail"], list)
+    assert all(set(item) == {"type", "loc", "msg"} for item in r.json()["detail"])
 
 
 @pytest.mark.parametrize(
