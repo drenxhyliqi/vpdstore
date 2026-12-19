@@ -40,6 +40,16 @@ Deferred: M7 (unbounded `/products/slugs`, 1-char `q`, `brand` index) — revisi
 | 2.5 | Cart page + checkout use `/cart/quote` and real `/orders`; remove fake-order fallback | frontend | 2.3 |
 | 2.6 | Review: money/stock/race, no fake paths, `next build` route table | qa | 2.2, 2.5 |
 
+## Fix batch 2.7 — from the Wave 2 QA review (docs/reviews/2026-12-17-wave2.md)
+Approved by the user 2026-12-19: all important + minor incl. M6; order year in Europe/Belgrade;
+brand filter after launch; push after 2.7. W2-I4 goes to 4.3; W2-M7 (ISR stock up to 1 h old) accepted.
+
+| # | Task | Owner |
+|---|---|---|
+| 2.7a | W2-I1 validation handler, W2-I2 64 KiB body cap, W2-I3 app logging, W2-I5 root test guards | backend |
+| 2.7b | W2-M1 city before limit, W2-M2 honeypot mirrors 409, W2-M6 per-recipient email cap, Belgrade order year | commerce |
+| 2.7c | W2-M3 honeypot field rename, W2-M4 canonical on / and product, W2-M5 success page validation | frontend |
+
 ## Wave 3 — Admin (Phase 4)
 | # | Task | Agent | Depends on |
 |---|---|---|---|
@@ -55,7 +65,7 @@ Deferred: M7 (unbounded `/products/slugs`, 1-char `q`, `brand` index) — revisi
 |---|---|---|---|
 | 4.1 ∥ | Static pages (FAQ, kushtet, privatësia, rreth nesh, kontakti), 404/500 | frontend | — (texts from the user) |
 | 4.2 ∥ | Sitemap, robots, Product JSON-LD component, metadata audit | qa | 2.2 |
-| 4.3 ∥ | Production Dockerfile, DEPLOY.md (Vercel + Railway/Render + Neon, EU region), backups | qa | Wave 3 |
+| 4.3 ∥ | Production Dockerfile, DEPLOY.md (Vercel + Railway/Render + Neon, EU region), backups; uvicorn with `--no-proxy-headers` and no `FORWARDED_ALLOW_IPS` (W2-I4) | qa | Wave 3 |
 | 4.4 | Final integration run: compose up, seed, order end-to-end, admin edit → page revalidates | orchestrator | all |
 
 ## What can run in parallel

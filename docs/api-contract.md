@@ -1,4 +1,4 @@
-# VPD Store API contract — v1.9 (2026-12-17)
+# VPD Store API contract — v1.10 (2026-12-19)
 
 Single source of truth for request/response shapes between `api/` and `web/`. Only the orchestrator
 edits this file; agents propose changes in their reports. Any change after v1 bumps the version
@@ -56,6 +56,10 @@ the built storefront and change only with a matching frontend change.
 - CORS: origins from `WEB_ORIGIN` only, with credentials. Allowed methods
   `GET, POST, PUT, PATCH, DELETE, OPTIONS`; allowed request headers `Content-Type`,
   `Idempotency-Key`, `X-Requested-With`. Nothing else. Exposed response headers: `Retry-After` (read by checkout on 429).
+- Request bodies are capped at **64 KiB** (`Content-Length` or streamed size) → 413 `bad_request`,
+  before any validation. Validation errors (422) never echo the submitted `input`: each item in
+  `detail` is `{type, loc, msg}` only. Non-finite numbers (`NaN`, `Infinity`, `1e400`) and invalid
+  unicode in a body → 422, never 500.
 - Input limits (violations → 422 unless noted): text query params (`q`, `brand`, `category`)
   reject NUL bytes and control characters; `q` ≤ 200 chars, `brand` ≤ 100, `category` ≤ 140;
   `min_price`/`max_price` integers 0 … 100 000 000 (1 000 000 €); `page` 1 … 10 000.
@@ -176,10 +180,15 @@ merged in first-seen order; a merged quantity above 10 → 422. Quote never rese
 - Checkout **never retries automatically.** On status 0 (network/timeout) or 500 the outcome is
   unknown: show that the order may have gone through, keep the form and the same key, and let
   the customer retry manually (safe because of the key) or call the store.
-- 201 `{ "order_number": "VPD-2026-000123", "total_cents": 5980 }`
+- 201 `{ "order_number": "VPD-2026-000123", "total_cents": 5980 }`. The year in the number is the
+  order's creation year in **Europe/Belgrade** time.
 - 409 `out_of_stock` / `price_changed` (checkout sends the customer back to the cart)
-- 429 `rate_limited` (5/minute per IP, sliding window; checked after body/key validation, so 422s
-  don't count, honeypot hits do)
+- 429 `rate_limited` (5/minute per IP, sliding window). Every 422 (body, key, phone, city) is
+  decided before the limit and does not count; honeypot hits and 409s do.
+- The honeypot answers exactly like a real order would for the same items: fake 201 only when the
+  items are orderable, otherwise the same 409 `out_of_stock`.
+- Customer confirmation emails are capped per recipient address (see Emails); the order itself is
+  never refused because of the cap.
 - 422 validation: city must be in `delivery_cities`; phone must match what checkout accepts —
   Kosovo mobile `4[3-9]` + 6 digits or landline `[23]` + 7 digits, prefixed `0`, `+383` or `00383`,
   after removing spaces, `-`, `.`, `(`, `)`, `/` (same rule as `PHONE_RE` in `web/lib/checkout.ts`).
@@ -223,6 +232,7 @@ D3 banners from DB, promos/brands/featured tiles stay in `web/lib/` · D4 `short
 `features` JSONB · D5 honeypot fake success.
 
 ## Changelog
+- v1.10: 64 KiB body cap → 413, 422 without `input` echo, non-finite numbers → 422; all 422s before the rate limit; honeypot mirrors stock errors; Europe/Belgrade order year; per-recipient email cap.
 - v1.9: order emails (when they are sent, no retry), private `store_notify_email` setting.
 - v1.8: quote line details (`unavailable`/`insufficient_stock`/unknown id, `price_changed` reserved), empty quote allowed, merged qty > 10 → 422, rate-limit order of checks, storefront URL scheme.
 - v1.7: `bad_request` code; slug max 220 (products) / 140 (categories); search whitespace rule; idempotency is cart-only, keys retired after success, server enforcement with advisory lock + request hash, keys kept for the life of the order.
