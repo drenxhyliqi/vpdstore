@@ -49,7 +49,7 @@ the built storefront and change only with a matching frontend change.
   `raise ApiError(409, "out_of_stock", "...", extra={"product_ids": [3]})`.
   New codes are added to this table first. Unhandled exceptions return 500
   `{ "detail": "Ndodhi një gabim. Provoni përsëri.", "code": "internal_error" }` and are logged;
-  stack traces never reach the client. Validation errors keep FastAPI's default 422 body.
+  stack traces never reach the client. Validation errors keep FastAPI's 422 shape `{"detail": [{type, loc, msg}]}` (no `input`/`ctx`), at most 50 items; an undecodable JSON body → 422 `json_invalid` at `loc: ["body"]`.
   Unknown routes → 404 `not_found`; wrong method → 405 `method_not_allowed`.
   **Every** response, including 500s, carries the CORS headers for an allowed origin, so the
   browser can always read the body (a 500 must never look like a network failure).
