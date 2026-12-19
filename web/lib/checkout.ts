@@ -47,8 +47,13 @@ const deliverySchemaFor = (cities: readonly string[]) =>
 
 export const checkoutSchemaFor = (cities: readonly string[]) =>
   contactSchema.extend(deliverySchemaFor(cities).shape).extend({
-    /** Honeypot: hidden from people, bots fill it. The server never creates an order when it's set. */
-    website: z.string(),
+    /**
+     * Honeypot: hidden from people, bots fill it. The server never creates an order when it's set.
+     * The form key (and so the DOM name/id) is deliberately meaningless, so browser autofill and
+     * password managers, which fill fields named "website"/"url", leave it empty. It is sent to the
+     * API as `website` (contract key) in `placeOrder`.
+     */
+    vpd_hp_7: z.string(),
   });
 
 export type CheckoutValues = z.infer<ReturnType<typeof checkoutSchemaFor>>;
@@ -60,7 +65,7 @@ export const emptyCheckout: CheckoutValues = {
   city: "",
   address: "",
   note: "",
-  website: "",
+  vpd_hp_7: "",
 };
 
 export const CHECKOUT_STEPS = [
@@ -260,7 +265,7 @@ export async function placeOrder(
     city: values.city,
     address: values.address.trim(),
     note: values.note.trim() || null,
-    website: values.website,
+    website: values.vpd_hp_7,
     items: items.map((i) => ({ product_id: i.productId, quantity: i.qty })),
   };
 
