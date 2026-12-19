@@ -22,6 +22,15 @@ Security: templates use `autoescape=True` (HTML); subjects lose CR/LF and other 
 characters; the From header comes only from config; Reply-To (store alert) is the customer's
 email only when it passes `is_safe_email`.
 
+Per-recipient cap (W2-M6): at most `CUSTOMER_EMAIL_CAP` (3) customer emails per address per
+24 h, counting order confirmations and status emails together. Keyed by `email_hash` (HMAC of the
+lower-cased address; never the plain address), counted when the email is scheduled, in a bounded
+in-process `SlidingWindowLimiter` (10 000 addresses, least recently used dropped first). Above
+the cap the order is still created and the store alert still goes out; only the customer email is
+skipped, logged with the order number only. The cap is **per process**, like the order rate
+limit: N workers or instances allow up to 3 × N, and a restart forgets the counts. It does not
+merge provider aliases (`a+x@`, dots in Gmail), so each alias has its own 3.
+
 Admin (task 3.3), after `change_status` has committed:
     schedule_status_email(background_tasks, db, order.id, new_status)
 """
@@ -40,6 +49,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import get_settings
+from app.core.ratelimit import SlidingWindowLimiter, email_hash
 from app.models import Setting
 from app.models.order import Order
 from app.services.catalog import get_public_settings
@@ -59,6 +69,12 @@ STATUS_SUBJECT_VERB = {
     "shipped": "është nisur",
     "cancelled": "është anuluar",
 }
+
+CUSTOMER_EMAIL_CAP = 3
+CUSTOMER_EMAIL_WINDOW_SECONDS = 24 * 60 * 60
+customer_email_cap = SlidingWindowLimiter(
+    CUSTOMER_EMAIL_CAP, CUSTOMER_EMAIL_WINDOW_SECONDS, max_keys=10_000
+)
 
 TEMPLATE_DIR = Path(__file__).resolve().parents[1] / "emails"
 
@@ -266,6 +282,14 @@ def order_created_messages(order: OrderEmailData, store_email: str | None) -> li
     return messages
 
 
+def allow_customer_email(address: str, kind: str, order_number: str) -> bool:
+    """Counts one customer email for `address` unless its 24 h cap is used up."""
+    if customer_email_cap.hit(email_hash(address)).allowed:
+        return True
+    log.info("Customer email %s for %s skipped: recipient cap reached", kind, order_number)
+    return False
+
+
 # --- sending -------------------------------------------------------------------------------------
 
 
@@ -335,7 +359,11 @@ def schedule_order_emails(
         if data is None:
             log.warning("Order %s not found for emails", order_number)
             return
-        messages = order_created_messages(data, resolve_store_email(db))
+        messages = [
+            m
+            for m in order_created_messages(data, resolve_store_email(db))
+            if m.kind != "order_received" or allow_customer_email(m.to, m.kind, m.order_number)
+        ]
     except Exception:
         log.exception("Could not prepare emails for %s", order_number)
         return
@@ -364,5 +392,8 @@ def schedule_status_email(tasks: BackgroundTasks, db: Session, order_id: int, st
     except Exception:
         log.exception("Could not prepare the %s email for order id %s", status, order_id)
         return
-    if data is not None and data.email:
+    if data is None or not is_safe_email(data.email):
+        return
+    assert data.email is not None
+    if allow_customer_email(data.email, f"status_{status}", data.order_number):
         tasks.add_task(send_status_email, data, status)

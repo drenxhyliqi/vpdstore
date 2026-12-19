@@ -9,6 +9,10 @@ A header shorter than N entries, or an entry that is not an IP, falls back to th
 hash cannot be reversed by hashing all 2^32 IPv4 addresses without the secret. The raw IP is never
 stored. Rotating `JWT_SECRET` changes future hashes (old ones still group old orders).
 
+`email_hash` is the same construction for a recipient email address (lower-cased and trimmed),
+with its own key, so the per-recipient email cap (`app.services.email`) never holds a plain
+address in memory.
+
 `SlidingWindowLimiter` keeps, per key, the timestamps of the last `limit` hits (a sliding log), so
 "5 per minute" is exact, not per calendar minute. Memory is bounded: at most `max_keys` keys, each
 with at most `limit` timestamps; when full, expired keys are dropped first, then the least recently
@@ -54,6 +58,12 @@ def ip_hash(ip: str) -> str:
     """Salted SHA-256 (HMAC) hex of an IP address: 64 lower-case hex characters."""
     key = hashlib.sha256(b"vpd-ip-hash:" + get_settings().jwt_secret.encode()).digest()
     return hmac.new(key, ip.encode(), hashlib.sha256).hexdigest()
+
+
+def email_hash(address: str) -> str:
+    """HMAC-SHA256 hex of a lower-cased, trimmed email address. Only kept in memory (email cap)."""
+    key = hashlib.sha256(b"vpd-email-hash:" + get_settings().jwt_secret.encode()).digest()
+    return hmac.new(key, address.strip().lower().encode(), hashlib.sha256).hexdigest()
 
 
 @dataclass(frozen=True)

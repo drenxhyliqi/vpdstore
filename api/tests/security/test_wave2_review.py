@@ -358,9 +358,6 @@ def test_spoofed_forwarding_headers_do_not_reset_the_limit(
     assert codes == [201, 201, 201, 429, 429]
 
 
-@pytest.mark.xfail(
-    strict=True, reason="W2-M1: a city 422 is counted by the rate limit (contract: 422s don't count)"
-)
 def test_city_422_does_not_count_toward_rate_limit(client: TestClient, db: Session, set_limiter) -> None:
     set_limiter(SlidingWindowLimiter(2, 60))
     p = make_product(db, stock_qty=5)
