@@ -62,4 +62,8 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
+    from app.core.logging import configure_logging
+
+    # Before Settings(): its production warning must already go through the app log handler.
+    configure_logging()
     return Settings()
