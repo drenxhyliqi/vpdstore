@@ -177,6 +177,8 @@ merged in first-seen order; a merged quantity above 10 → 422. Quote never rese
   task with one attempt and no retry; an email failure never changes the 201. The store alert goes to
   the private setting `store_notify_email` (never part of `/settings/public`; edited by admin in
   Wave 3), falling back to the env `STORE_NOTIFY_EMAIL`. With no `RESEND_API_KEY`, nothing is sent.
+  Customer emails (order confirmation and status emails together) are capped at 3 per recipient
+  address per 24 h, per API process; above the cap only the customer email is skipped.
 - Checkout **never retries automatically.** On status 0 (network/timeout) or 500 the outcome is
   unknown: show that the order may have gone through, keep the form and the same key, and let
   the customer retry manually (safe because of the key) or call the store.
