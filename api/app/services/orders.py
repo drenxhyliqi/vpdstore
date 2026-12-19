@@ -8,6 +8,8 @@
    active + visible category + stock. Any shortfall -> rollback, 409 `out_of_stock` with the ids.
 4. Reprice from the locked rows (`app.services.pricing.price_lines`), decrement stock, take
    `nextval('order_number_seq')`, insert order + snapshot items + first history row, commit.
+   The year in the order number is the creation year in Europe/Belgrade (`order_year`), so an
+   order placed on 1 January 00:30 local time is numbered in the new year.
 Requests that create no order store nothing, so the same key can be used again after a fix.
 A unique violation on the key (impossible under the lock, defended anyway) re-reads and applies 2.
 
@@ -18,8 +20,10 @@ import hashlib
 import json
 import logging
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -50,6 +54,25 @@ IDEMPOTENCY_CONFLICT_DETAIL = (
 INVALID_TRANSITION_DETAIL = "Ky ndryshim i statusit nuk lejohet."
 
 IDEMPOTENCY_CONSTRAINT = "uq_orders_idempotency_key"
+
+# The shop's local time (Kosovo). Needs the IANA tz database: the system one (Debian's `tzdata`
+# package, present in python:3.12-slim) or the `tzdata` wheel. Loaded at import, so a missing
+# database fails at startup, not on the first order.
+ORDER_TIMEZONE = ZoneInfo("Europe/Belgrade")
+
+
+def order_year(now: datetime) -> int:
+    """The year of `now` in Europe/Belgrade. A naive `now` is taken as UTC."""
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=UTC)
+    return now.astimezone(ORDER_TIMEZONE).year
+
+
+def out_of_stock_error(product_ids: Sequence[int]) -> ApiError:
+    """The one 409 `out_of_stock`, shared by the real order path and the honeypot."""
+    return ApiError(
+        409, "out_of_stock", OUT_OF_STOCK_DETAIL, extra={"product_ids": sorted(product_ids)}
+    )
 
 
 def request_hash(data: OrderIn) -> str:
@@ -127,10 +150,7 @@ def _create_order(
     pricing = price_lines(items, products, index.visible_ids, settings, now)
     if pricing.problem_product_ids:
         db.rollback()
-        raise ApiError(
-            409, "out_of_stock", OUT_OF_STOCK_DETAIL,
-            extra={"product_ids": pricing.problem_product_ids},
-        )  # fmt: skip
+        raise out_of_stock_error(pricing.problem_product_ids)
 
     order_items = []
     for line in pricing.lines:
@@ -151,7 +171,7 @@ def _create_order(
     seq = db.execute(select(ORDER_NUMBER_SEQ.next_value())).scalar_one()
     data = order.data
     row = Order(
-        order_number=format_order_number(now.year, seq),
+        order_number=format_order_number(order_year(now), seq),
         status="new",
         customer_name=data.full_name,
         phone=data.phone,

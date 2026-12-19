@@ -2,6 +2,7 @@
 
 - `limiter` (autouse): every test gets a fresh, generous order rate limiter, so tests never share
   counts; rate-limit tests install their own with `use_limiter`.
+- `email_cap` (autouse): a fresh per-recipient customer email cap per test (the real 3 per 24 h).
 - `committing`: for concurrency tests. Real sessions on separate connections that really commit
   (the shared `db` fixture can't: it is one uncommitted transaction). `get_db` is overridden to
   open a new Session per request; `committing.session()` gives a committing session for setup and
@@ -41,6 +42,15 @@ def limiter() -> Iterator[SlidingWindowLimiter]:
     app.dependency_overrides[get_order_limiter] = lambda: fresh
     yield fresh
     app.dependency_overrides.pop(get_order_limiter, None)
+
+
+@pytest.fixture(autouse=True)
+def email_cap(monkeypatch: pytest.MonkeyPatch) -> SlidingWindowLimiter:
+    fresh = SlidingWindowLimiter(
+        email_service.CUSTOMER_EMAIL_CAP, email_service.CUSTOMER_EMAIL_WINDOW_SECONDS
+    )
+    monkeypatch.setattr(email_service, "customer_email_cap", fresh)
+    return fresh
 
 
 class Outbox:
