@@ -12,20 +12,31 @@ import { useSearchParams } from "next/navigation";
 
 import { formatPrice } from "@/lib/format";
 
-const ORDER_RE = /^VPD-\d{4}-\d{3,8}$/;
+/** The API's order number shape: `VPD-<year>-<6 digits>` (contract, POST /orders). */
+const ORDER_RE = /^VPD-\d{4}-\d{6}$/;
+/** Digits only (no sign, decimals or exponent); then range-checked in `parseTotal`. */
 const TOTAL_RE = /^\d{1,9}$/;
+const MAX_TOTAL_CENTS = 100_000_000;
+
+function parseTotal(raw: string | null): number | null {
+  if (!raw || !TOTAL_RE.test(raw)) return null;
+  const cents = Number(raw);
+  return Number.isSafeInteger(cents) && cents <= MAX_TOTAL_CENTS ? cents : null;
+}
 
 /**
  * `phone` is the store phone from `getPublicSettings()`, passed by the static page. The order
  * number and total come from the 201 body via the query string (`?nr=…&total=…`), so a reload
- * shows the same page; without them (opened directly) it shows the generic thank-you.
+ * shows the same page. Both are validated strictly: with a missing or malformed `nr` (opened
+ * directly, or a hand-made link) it shows the generic thank-you with neither number nor total.
  */
 export function OrderSuccess({ phone }: { phone: string }) {
   const params = useSearchParams();
   const raw = params.get("nr") ?? "";
   const orderNumber = ORDER_RE.test(raw) ? raw : null;
-  const rawTotal = params.get("total") ?? "";
-  const totalCents = TOTAL_RE.test(rawTotal) ? Number(rawTotal) : null;
+  // No total without a valid order number. A valid number with no total is fine (the 201 body's
+  // total can be missing, see `placeOrder`).
+  const total = orderNumber ? parseTotal(params.get("total")) : null;
 
   return (
     <div className="mx-auto grid max-w-[640px] justify-items-center gap-5 rounded-xl bg-white px-6 py-12 text-center shadow-[0_18px_40px_-30px_rgba(20,20,20,.35),inset_0_0_0_1px_rgba(26,26,26,.06)] sm:px-12">
@@ -44,11 +55,11 @@ export function OrderSuccess({ phone }: { phone: string }) {
             </strong>
           </p>
         )}
-        {totalCents !== null && (
+        {total !== null && (
           <p className="text-[15px] text-neutral-600">
             Për të paguar në dorëzim:{" "}
             <strong className="font-bold text-ink tabular-nums">
-              {formatPrice(totalCents)}
+              {formatPrice(total)}
             </strong>
           </p>
         )}

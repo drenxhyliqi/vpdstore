@@ -54,12 +54,16 @@ export async function generateMetadata({
   const product = await getProduct(slug);
   if (!product) notFound();
   const image = product.images[0];
+  const path = `/produkti/${product.slug}`;
   return {
     title: product.name,
     description: product.shortDescription,
+    // Relative to `metadataBase` (the configured site URL), like the category and offers pages.
+    alternates: { canonical: path },
     openGraph: {
       title: product.name,
       description: product.shortDescription,
+      url: path,
       images: image ? [image] : undefined,
     },
   };

@@ -56,7 +56,7 @@ function readDraft(): CheckoutValues {
       ? {
           ...emptyCheckout,
           ...(JSON.parse(raw) as Partial<CheckoutValues>),
-          website: "",
+          vpd_hp_7: "",
         }
       : emptyCheckout;
   } catch {
@@ -110,7 +110,7 @@ export function CheckoutWizard({ phone }: { phone: string }) {
   useEffect(() => {
     reset(readDraft());
     const sub = watch((v) => {
-      const draft = { ...v, website: undefined }; // never keep the honeypot
+      const draft = { ...v, vpd_hp_7: undefined }; // never keep the honeypot
       sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
     });
     return () => sub.unsubscribe();
@@ -239,18 +239,20 @@ export function CheckoutWizard({ phone }: { phone: string }) {
             noValidate
             className="px-5 py-6 sm:px-7 sm:py-7"
           >
-            {/* Honeypot: off-screen, not focusable, ignored by autofill. */}
+            {/* Honeypot: off-screen, not focusable, no label or name that autofill could match.
+                Sent to the API as `website`. */}
             <div
               aria-hidden
               className="absolute -left-[9999px] h-0 w-0 overflow-hidden"
             >
-              <label htmlFor="website">Website</label>
               <input
-                id="website"
+                id="vpd_hp_7"
                 type="text"
                 tabIndex={-1}
                 autoComplete="off"
-                {...register("website")}
+                data-1p-ignore
+                data-lpignore="true"
+                {...register("vpd_hp_7")}
               />
             </div>
 

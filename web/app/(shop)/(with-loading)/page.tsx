@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+
 import { BackToTop } from "@/components/layout/back-to-top";
 import { BestSellersSection } from "@/components/home/best-sellers-section";
 import { BrandsSection } from "@/components/home/brands-section";
@@ -7,6 +9,12 @@ import { NewestSection } from "@/components/home/newest-section";
 import { SaleSection } from "@/components/home/sale-section";
 import { TrustSection } from "@/components/home/trust-section";
 import { getCategories, getHome, getPublicSettings } from "@/lib/api/server";
+
+// Relative to `metadataBase` (the configured site URL), like the category and offers pages.
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+  openGraph: { url: "/" },
+};
 
 /**
  * Static (ISR) homepage. `getHome()` is tagged `home`/`products`/`categories`; categories and settings
